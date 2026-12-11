@@ -1,0 +1,750 @@
+package com.hatkid.mkxpz.launcher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.hatkid.mkxpz.AppPaths;
+import com.hatkid.mkxpz.MainActivity;
+import com.hatkid.mkxpz.R;
+import com.hatkid.mkxpz.ui.BsPrefs;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+public class BsHubActivity extends Activity {
+
+    private static final String PREFS = "lona_hub_prefs";
+    private static final String ASSET_ZIP = "lona_game.zip";
+    private static final String GAME_DIR_NAME = "LonaRPG";
+    private static final String TG_URL = "https://t.me/gpvkr";
+    private static final String DONATE_URL = "https://pay.cloudtips.ru/p/9e6f6421";
+    private static final long BG_SWAP_MS = 5L * 60L * 1000L;
+
+    private static final int REQ_IMPORT_MOD = 401;
+    private static final int REQ_IMPORT_SAVES = 402;
+    private static final int REQ_EXPORT_SAVES = 403;
+    private static final int REQ_IMPORT_GAME_ZIP = 404;
+
+    private static final String[] GAME_LANGS = {"RUS", "ENG", "UKR", "KOR", "CHT"};
+    private static final int[] BG_RES = {R.drawable.lona_bg_darksun, R.drawable.lona_bg_niceboat};
+
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private ImageView mBgA;
+    private ImageView mBgB;
+    private boolean mShowingA = true;
+    private int mBgIndex = 0;
+
+    private TextView mPlayBtn;
+    private TextView mModsBtn;
+    private TextView mLangBtn;
+    private TextView mStatusText;
+    private ProgressBar mProgressBar;
+    private boolean mBusy = false;
+
+    private final Runnable mBgSwapTask = new Runnable() {
+        @Override
+        public void run() {
+            swapBackground(true);
+            mHandler.postDelayed(this, BG_SWAP_MS);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        mBgIndex = (sp.getInt("last_bg", 1) + 1) % BG_RES.length;
+        sp.edit().putInt("last_bg", mBgIndex).apply();
+
+        if (!needsBundledExtract() && isGameReady()
+                && BsPrefs.isDirectLaunch(this)
+                && !getIntent().getBooleanExtra("open_hub", false)) {
+            launchGame();
+            finish();
+            return;
+        }
+
+        buildUi();
+        refreshDynamicLabels();
+
+        if (needsBundledExtract()) {
+            extractBundledAsset();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyImmersive();
+        refreshDynamicLabels();
+        mHandler.removeCallbacks(mBgSwapTask);
+        mHandler.postDelayed(mBgSwapTask, BG_SWAP_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        mHandler.removeCallbacks(mBgSwapTask);
+    }
+
+    private void applyImmersive() {
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        );
+    }
+
+    private int dp(int v) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private File gameDir() {
+        return new File(AppPaths.games(this), GAME_DIR_NAME);
+    }
+
+    private boolean isGameReady() {
+        File d = gameDir();
+        return new File(d, "Data/Scripts.rvdata2").isFile()
+                || new File(d, "Game.ini").isFile();
+    }
+
+    private boolean hasBundledAsset() {
+        try (InputStream in = getAssets().open(ASSET_ZIP)) {
+            return in != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean needsBundledExtract() {
+        return hasBundledAsset() && !isGameReady();
+    }
+
+    private void buildUi() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+
+        mBgA = new ImageView(this);
+        mBgA.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mBgA.setImageResource(BG_RES[mBgIndex]);
+        root.addView(mBgA, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mBgB = new ImageView(this);
+        mBgB.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mBgB.setAlpha(0f);
+        root.addView(mBgB, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        View scrim = new View(this);
+        GradientDrawable scrimBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xEE0B080A, 0xBB100B0E, 0x5509080A, 0x8809080A});
+        scrim.setBackground(scrimBg);
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ScrollView leftScroll = new ScrollView(this);
+        leftScroll.setVerticalScrollBarEnabled(false);
+        FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(
+                dp(300), ViewGroup.LayoutParams.MATCH_PARENT);
+        leftLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        leftLp.setMargins(dp(20), dp(14), dp(10), dp(14));
+
+        LinearLayout sidebar = new LinearLayout(this);
+        sidebar.setOrientation(LinearLayout.VERTICAL);
+        sidebar.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setColor(0xCC120D10);
+        panelBg.setCornerRadius(dp(16));
+        panelBg.setStroke(dp(1), 0x66D4A359);
+        sidebar.setBackground(panelBg);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.lona_title_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+        logoLp.bottomMargin = dp(4);
+        sidebar.addView(logo, logoLp);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("ANDROID NATIVE PORT • B.0.10.8.05");
+        subtitle.setTextColor(0xFFD4A359);
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        subtitle.setTypeface(Typeface.DEFAULT_BOLD);
+        subtitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.bottomMargin = dp(14);
+        sidebar.addView(subtitle, subLp);
+
+        mPlayBtn = makeMenuButton("ИГРАТЬ", true);
+        mPlayBtn.setOnClickListener(v -> onPlayClicked());
+        sidebar.addView(mPlayBtn, menuLp(10));
+
+        mStatusText = new TextView(this);
+        mStatusText.setTextColor(0xFFDFD5C8);
+        mStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        mStatusText.setGravity(Gravity.CENTER);
+        mStatusText.setVisibility(View.GONE);
+        sidebar.addView(mStatusText, menuLp(4));
+
+        mProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        mProgressBar.setMax(100);
+        mProgressBar.setVisibility(View.GONE);
+        sidebar.addView(mProgressBar, menuLp(10));
+
+        mModsBtn = makeMenuButton("Моды", false);
+        mModsBtn.setOnClickListener(v -> showModsDialog());
+        sidebar.addView(mModsBtn, menuLp(8));
+
+        mLangBtn = makeMenuButton("Язык игры: RUS", false);
+        mLangBtn.setOnClickListener(v -> showLanguageDialog());
+        sidebar.addView(mLangBtn, menuLp(8));
+
+        TextView savesBtn = makeMenuButton("Сохранения", false);
+        savesBtn.setOnClickListener(v -> showSavesDialog());
+        sidebar.addView(savesBtn, menuLp(8));
+
+        TextView settingsBtn = makeMenuButton("Настройки", false);
+        settingsBtn.setOnClickListener(v -> showSettingsDialog());
+        sidebar.addView(settingsBtn, menuLp(2));
+
+        leftScroll.addView(sidebar);
+        root.addView(leftScroll, leftLp);
+
+        LinearLayout bottomRight = new LinearLayout(this);
+        bottomRight.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRight.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams brLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brLp.gravity = Gravity.END | Gravity.BOTTOM;
+        brLp.setMargins(dp(12), dp(12), dp(20), dp(18));
+
+        TextView donateBtn = makePillButton("♥ Донат", 0xDD6B1E28, 0xFFE5B869);
+        donateBtn.setOnClickListener(v -> openUrl(DONATE_URL));
+        bottomRight.addView(donateBtn, pillLp(8));
+
+        TextView tgBtn = makePillButton("Канал @gpvkr", 0xCC18222D, 0xFF64B5F6);
+        tgBtn.setOnClickListener(v -> openUrl(TG_URL));
+        bottomRight.addView(tgBtn, pillLp(8));
+
+        TextView aboutBtn = makePillButton("О порте", 0xCC181316, 0xFFD4A359);
+        aboutBtn.setOnClickListener(v -> showAboutDialog());
+        bottomRight.addView(aboutBtn, pillLp(0));
+
+        root.addView(bottomRight, brLp);
+        setContentView(root);
+    }
+
+    private LinearLayout.LayoutParams menuLp(int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams pillLp(int rightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(rightDp);
+        return lp;
+    }
+
+    private TextView makeMenuButton(String label, boolean primary) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 16 : 13);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(primary ? 0xFFFFF5E6 : 0xFFE8DED2);
+        tv.setPadding(dp(14), dp(primary ? 13 : 10), dp(14), dp(primary ? 13 : 10));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        if (primary) {
+            bg.setColors(new int[]{0xFF9E1F2A, 0xFF6B121B});
+            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            bg.setStroke(dp(1), 0xFFE5B869);
+        } else {
+            bg.setColor(0x99241B20);
+            bg.setStroke(dp(1), 0x55A88864);
+        }
+        tv.setBackground(bg);
+        return tv;
+    }
+
+    private TextView makePillButton(String label, int fillColor, int strokeColor) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(0xFFF5ECE0);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(14), dp(9), dp(14), dp(9));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fillColor);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), strokeColor);
+        tv.setBackground(bg);
+        return tv;
+    }
+
+    private void swapBackground(boolean animate) {
+        mBgIndex = (mBgIndex + 1) % BG_RES.length;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("last_bg", mBgIndex).apply();
+        ImageView incoming = mShowingA ? mBgB : mBgA;
+        ImageView outgoing = mShowingA ? mBgA : mBgB;
+        incoming.setImageResource(BG_RES[mBgIndex]);
+        if (animate) {
+            incoming.setAlpha(0f);
+            incoming.animate().alpha(1f).setDuration(1200).start();
+            outgoing.animate().alpha(0f).setDuration(1200).start();
+        } else {
+            incoming.setAlpha(1f);
+            outgoing.setAlpha(0f);
+        }
+        mShowingA = !mShowingA;
+    }
+
+    private void refreshDynamicLabels() {
+        if (mPlayBtn == null) return;
+        if (mBusy) {
+            mPlayBtn.setText("ПОДГОТОВКА...");
+        } else if (isGameReady()) {
+            mPlayBtn.setText("ИГРАТЬ");
+        } else {
+            mPlayBtn.setText("ИМПОРТ ИГРЫ (.ZIP)");
+        }
+        mLangBtn.setText("Язык игры: " + readGameLanguage());
+        mModsBtn.setText("Моды (" + listInstalledMods().size() + ")");
+    }
+
+    private void onPlayClicked() {
+        if (mBusy) return;
+        if (isGameReady()) {
+            launchGame();
+        } else if (hasBundledAsset()) {
+            extractBundledAsset();
+        } else {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/zip");
+            startActivityForResult(intent, REQ_IMPORT_GAME_ZIP);
+        }
+    }
+
+    private void launchGame() {
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra(MainActivity.EXTRA_GAME_PATH, gameDir().getAbsolutePath());
+        i.putExtra(MainActivity.EXTRA_GAME_TITLE, "LonaRPG");
+        i.putExtra(MainActivity.EXTRA_GAME_ID, "lonarpg");
+        i.putExtra(MainActivity.EXTRA_RGSS, 3);
+        i.putExtra(MainActivity.EXTRA_ONESHOT, false);
+        startActivity(i);
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, url, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private File lonaIniFile() {
+        return new File(gameDir(), "UserData/GameLona.ini");
+    }
+
+    private String readGameLanguage() {
+        File ini = lonaIniFile();
+        if (!ini.isFile()) return "RUS";
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(ini), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String t = line.trim();
+                if (t.startsWith("Language")) {
+                    int eq = t.indexOf('=');
+                    if (eq > 0) return t.substring(eq + 1).trim();
+                }
+            }
+        } catch (Exception ignored) {}
+        return "RUS";
+    }
+
+    private void writeGameLanguage(String lang) {
+        File ini = lonaIniFile();
+        try {
+            File parent = ini.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            StringBuilder sb = new StringBuilder();
+            boolean replaced = false;
+            if (ini.isFile()) {
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(new FileInputStream(ini), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (line.trim().startsWith("Language")) {
+                            sb.append("Language = ").append(lang).append("\n");
+                            replaced = true;
+                        } else {
+                            sb.append(line).append("\n");
+                        }
+                    }
+                }
+            }
+            if (!replaced) {
+                sb.insert(0, "[LonaRPG]\nLanguage = " + lang + "\n");
+            }
+            try (FileOutputStream fos = new FileOutputStream(ini)) {
+                fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            refreshDynamicLabels();
+            Toast.makeText(this, "Язык игры: " + lang, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Ошибка записи GameLona.ini", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showLanguageDialog() {
+        if (!isGameReady()) {
+            Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String cur = readGameLanguage();
+        int checked = Math.max(0, Arrays.asList(GAME_LANGS).indexOf(cur));
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Язык LonaRPG (Text/)")
+                .setSingleChoiceItems(GAME_LANGS, checked, (d, which) -> {
+                    writeGameLanguage(GAME_LANGS[which]);
+                    d.dismiss();
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private File modsDir() {
+        return new File(gameDir(), "ModScripts/_Mods");
+    }
+
+    private List<File> listInstalledMods() {
+        List<File> res = new ArrayList<>();
+        File dir = modsDir();
+        File[] list = dir.listFiles();
+        if (list != null) {
+            Arrays.sort(list);
+            for (File f : list) {
+                if (f.isDirectory() && !f.getName().startsWith(".")) {
+                    res.add(f);
+                }
+            }
+        }
+        return res;
+    }
+
+    private void showModsDialog() {
+        if (!isGameReady()) {
+            Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<File> mods = listInstalledMods();
+        String[] names = new String[mods.size() + 1];
+        names[0] = "+ Установить мод из .ZIP";
+        for (int i = 0; i < mods.size(); i++) {
+            names[i + 1] = "📦 " + mods.get(i).getName() + "  (нажмите для удаления)";
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Моды (ModScripts/_Mods)")
+                .setItems(names, (d, which) -> {
+                    if (which == 0) {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/zip");
+                        startActivityForResult(intent, REQ_IMPORT_MOD);
+                    } else {
+                        File target = mods.get(which - 1);
+                        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle("Удалить мод?")
+                                .setMessage("Удалить папку " + target.getName() + "?")
+                                .setPositiveButton("Удалить", (d2, w2) -> {
+                                    deleteRecursive(target);
+                                    refreshDynamicLabels();
+                                    Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
+                                })
+                                .setNegativeButton("Отмена", null)
+                                .show();
+                    }
+                })
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private void showSavesDialog() {
+        if (!isGameReady()) {
+            Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] items = {"Экспортировать сохранения (.ZIP)", "Импортировать сохранения (.rvdata2 / .ZIP)"};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Сохранения LonaRPG")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("application/zip");
+                        i.putExtra(Intent.EXTRA_TITLE, "LonaRPG_saves.zip");
+                        startActivityForResult(i, REQ_EXPORT_SAVES);
+                    } else {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("*/*");
+                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(i, REQ_IMPORT_SAVES);
+                    }
+                })
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private void showSettingsDialog() {
+        final boolean[] states = {
+                BsPrefs.isModerateAspect(this),
+                BsPrefs.getControlMode(this) == BsPrefs.CONTROL_STICK,
+                BsPrefs.isShowFps(this),
+                BsPrefs.isDirectLaunch(this)
+        };
+        String[] labels = {
+                "Широкий экран (умеренное растяжение)",
+                "Виртуальный стик вместо крестовины",
+                "Показывать счётчик FPS",
+                "Сразу запускать игру без хаба"
+        };
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Настройки порта")
+                .setMultiChoiceItems(labels, states, (d, which, checked) -> {
+                    if (which == 0) BsPrefs.setModerateAspect(this, checked);
+                    else if (which == 1) BsPrefs.setControlMode(this, checked ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
+                    else if (which == 2) BsPrefs.setShowFps(this, checked);
+                    else if (which == 3) BsPrefs.setDirectLaunch(this, checked);
+                })
+                .setPositiveButton("Готово", null)
+                .show();
+    }
+
+    private void showAboutDialog() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("О порте LonaRPG")
+                .setMessage("Нативный порт LonaRPG (B.0.10.8.05) на Android.\n\n"
+                        + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
+                        + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
+                        + "• Автор порта: Gerceg\n"
+                        + "• Telegram-канал: @gpvkr")
+                .setPositiveButton("Поддержать", (d, w) -> openUrl(DONATE_URL))
+                .setNeutralButton("Канал @gpvkr", (d, w) -> openUrl(TG_URL))
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private void extractBundledAsset() {
+        mBusy = true;
+        refreshDynamicLabels();
+        mStatusText.setVisibility(View.VISIBLE);
+        mProgressBar.setVisibility(View.VISIBLE);
+        mStatusText.setText("Распаковка LonaRPG...");
+        new Thread(() -> {
+            try (InputStream raw = getAssets().open(ASSET_ZIP)) {
+                unzipStream(raw, gameDir());
+                runOnUiThread(() -> {
+                    mBusy = false;
+                    mStatusText.setVisibility(View.GONE);
+                    mProgressBar.setVisibility(View.GONE);
+                    refreshDynamicLabels();
+                    Toast.makeText(this, "LonaRPG готова к запуску!", Toast.LENGTH_SHORT).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    mBusy = false;
+                    mStatusText.setText("Ошибка распаковки: " + e.getMessage());
+                    refreshDynamicLabels();
+                });
+            }
+        }).start();
+    }
+
+    private void unzipStream(InputStream raw, File destDir) throws Exception {
+        if (!destDir.exists()) destDir.mkdirs();
+        String destCanon = destDir.getCanonicalPath() + File.separator;
+        byte[] buf = new byte[65536];
+        int count = 0;
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(raw, 65536))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName().replace('\\', '/');
+                if (name.startsWith("LonaRPG/")) name = name.substring("LonaRPG/".length());
+                if (name.isEmpty()) continue;
+                File out = new File(destDir, name);
+                if (!out.getCanonicalPath().startsWith(destCanon)) continue;
+                if (entry.isDirectory()) {
+                    out.mkdirs();
+                } else {
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                }
+                count++;
+                if (count % 150 == 0) {
+                    final int c = count;
+                    runOnUiThread(() -> {
+                        mStatusText.setText("Распаковано файлов: " + c);
+                        mProgressBar.setIndeterminate(true);
+                    });
+                }
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+
+        if (req == REQ_IMPORT_GAME_ZIP && uri != null) {
+            mBusy = true;
+            refreshDynamicLabels();
+            mStatusText.setVisibility(View.VISIBLE);
+            mProgressBar.setVisibility(View.VISIBLE);
+            mProgressBar.setIndeterminate(true);
+            mStatusText.setText("Импорт архива игры...");
+            new Thread(() -> {
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    unzipStream(in, gameDir());
+                    runOnUiThread(() -> {
+                        mBusy = false;
+                        mStatusText.setVisibility(View.GONE);
+                        mProgressBar.setVisibility(View.GONE);
+                        refreshDynamicLabels();
+                        Toast.makeText(this, "Игра импортирована!", Toast.LENGTH_SHORT).show();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        mBusy = false;
+                        mStatusText.setText("Ошибка импорта: " + e.getMessage());
+                        refreshDynamicLabels();
+                    });
+                }
+            }).start();
+        } else if (req == REQ_IMPORT_MOD && uri != null) {
+            new Thread(() -> {
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    unzipStream(in, modsDir());
+                    runOnUiThread(() -> {
+                        refreshDynamicLabels();
+                        Toast.makeText(this, "Мод установлен в ModScripts/_Mods", Toast.LENGTH_SHORT).show();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(this, "Ошибка установки мода", Toast.LENGTH_SHORT).show());
+                }
+            }).start();
+        } else if (req == REQ_EXPORT_SAVES && uri != null) {
+            new Thread(() -> {
+                int saved = 0;
+                try (OutputStream os = getContentResolver().openOutputStream(uri);
+                     ZipOutputStream zos = new ZipOutputStream(os)) {
+                    File[] dirs = {new File(gameDir(), "UserData"), gameDir()};
+                    byte[] buf = new byte[16384];
+                    for (File d : dirs) {
+                        File[] files = d.listFiles();
+                        if (files == null) continue;
+                        for (File f : files) {
+                            if (f.isFile() && f.getName().toLowerCase().endsWith(".rvdata2")) {
+                                String entryName = d.getName().equals("UserData")
+                                        ? "UserData/" + f.getName() : f.getName();
+                                zos.putNextEntry(new ZipEntry(entryName));
+                                try (FileInputStream fis = new FileInputStream(f)) {
+                                    int n;
+                                    while ((n = fis.read(buf)) > 0) zos.write(buf, 0, n);
+                                }
+                                zos.closeEntry();
+                                saved++;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+                final int total = saved;
+                runOnUiThread(() -> Toast.makeText(this,
+                        total > 0 ? "Экспортировано сохранений: " + total : "Сохранения не найдены",
+                        Toast.LENGTH_SHORT).show());
+            }).start();
+        } else if (req == REQ_IMPORT_SAVES && uri != null) {
+            new Thread(() -> {
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    unzipStream(in, gameDir());
+                    runOnUiThread(() -> Toast.makeText(this, "Сохранения импортированы", Toast.LENGTH_SHORT).show());
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(this, "Ошибка импорта сохранений", Toast.LENGTH_SHORT).show());
+                }
+            }).start();
+        }
+    }
+
+    private void deleteRecursive(File f) {
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) deleteRecursive(c);
+            }
+        }
+        f.delete();
+    }
+}
