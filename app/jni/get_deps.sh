@@ -34,7 +34,7 @@ if [[ ! -d "libiconv" ]]; then
   rm -f "libiconv-$LIBICONV_VERSION.tar.gz"
 fi
 
-clone uchardet   "$UCHARDET_VERSION"   https://gitlab.freedesktop.org/uchardet/uchardet.git
+clone uchardet   "$UCHARDET_VERSION"   https://gitlab.freedesktop.org/uchardet/uchardet.git || { rm -rf uchardet; clone uchardet "$UCHARDET_VERSION" https://github.com/freedesktop/uchardet.git; }
 clone pixman     "$PIXMAN_VERSION"     https://gitlab.freedesktop.org/pixman/pixman.git
 clone physfs     "$PHYSFS_VERSION"     https://github.com/icculus/physfs
 clone openal     "$OPENAL_VERSION"     https://github.com/kcat/openal-soft

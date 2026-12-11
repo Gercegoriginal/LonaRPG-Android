@@ -673,13 +673,13 @@ public class BsHubActivity extends Activity {
 
     private void showSettingsDialog() {
         final boolean[] states = {
-                BsPrefs.isModerateAspect(this),
+                BsPrefs.isSmoothScaling(this),
                 BsPrefs.getControlMode(this) == BsPrefs.CONTROL_STICK,
                 BsPrefs.isShowFps(this),
                 BsPrefs.isDirectLaunch(this)
         };
         String[] labels = {
-                "Широкий экран (умеренное растяжение)",
+                "Сглаживание апскейла (Smooth)",
                 "Виртуальный стик вместо крестовины",
                 "Показывать счётчик FPS",
                 "Сразу запускать игру без хаба"
@@ -694,7 +694,7 @@ public class BsHubActivity extends Activity {
             TextView row = makeDialogRow((states[idx] ? "☑  " : "☐  ") + labels[idx], states[idx]);
             row.setOnClickListener(v -> {
                 states[idx] = !states[idx];
-                if (idx == 0) BsPrefs.setModerateAspect(this, states[idx]);
+                if (idx == 0) BsPrefs.setSmoothScaling(this, states[idx]);
                 else if (idx == 1) BsPrefs.setControlMode(this, states[idx] ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
                 else if (idx == 2) BsPrefs.setShowFps(this, states[idx]);
                 else if (idx == 3) BsPrefs.setDirectLaunch(this, states[idx]);

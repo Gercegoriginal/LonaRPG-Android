@@ -268,7 +268,7 @@ public class MainActivity extends SDLActivity
                 // OneShot always runs at 60 FPS with its own pacing
                 conf.put("fixedFramerate", 60);
                 conf.put("frameSkip", false);
-                conf.put("smoothScaling", false);
+                conf.put("smoothScaling", com.hatkid.mkxpz.ui.BsPrefs.isSmoothScaling(this));
             }
             if (mAnalysis != null && GameAnalyzer.contains(mAnalysis.optJSONArray("patches"), "win32api")) {
                 File script = extractAsset("patches/win32api.rb", "patch_win32api.rb");
@@ -279,8 +279,8 @@ public class MainActivity extends SDLActivity
             writeWideFlag(moderate);
             com.hatkid.mkxpz.ui.BsPrefs.syncTouchModeFile(this, com.hatkid.mkxpz.ui.BsPrefs.getControlMode(this));
             com.hatkid.mkxpz.ui.BsPrefs.clearTap(this);
-            conf.put("fixedAspectRatio", !moderate);
-            conf.put("smoothScaling", false);
+            conf.put("fixedAspectRatio", true);
+            conf.put("smoothScaling", com.hatkid.mkxpz.ui.BsPrefs.isSmoothScaling(this));
             File bsPatch = extractAsset("patches/lona_patch.rb", "patch_lona.rb");
             if (bsPatch != null)
                 preload.put(bsPatch.getAbsolutePath());

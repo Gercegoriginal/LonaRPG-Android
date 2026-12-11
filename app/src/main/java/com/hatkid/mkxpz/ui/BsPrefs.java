@@ -160,4 +160,24 @@ public final class BsPrefs
         try { o.put("btn_opacity", v); } catch (Exception ignored) {}
         write(ctx, o);
     }
+
+    public static boolean isSmoothScaling(Context ctx) {
+        return read(ctx).optBoolean("smooth_scaling", false);
+    }
+
+    public static void setSmoothScaling(Context ctx, boolean v) {
+        JSONObject o = read(ctx);
+        try { o.put("smooth_scaling", v); } catch (Exception ignored) {}
+        write(ctx, o);
+    }
+
+    public static int getUpscaleHeight(Context ctx) {
+        return read(ctx).optInt("upscale_h", 720);
+    }
+
+    public static void setUpscaleHeight(Context ctx, int h) {
+        JSONObject o = read(ctx);
+        try { o.put("upscale_h", h); } catch (Exception ignored) {}
+        write(ctx, o);
+    }
 }
