@@ -279,10 +279,7 @@ public class TouchOverlay extends FrameLayout
             float corner = w * 0.36f;
             textP.setTextSize(w * 0.82f);
             float mid = (gap + r) * 0.5f;
-            drawDpadArm(cv, cx - w, cy - r, cx + w, cy - gap, corner, "▲", cx, cy - mid + w * 0.28f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_UP), alpha, isSel);
-            drawDpadArm(cv, cx - w, cy + gap, cx + w, cy + r, corner, "▼", cx, cy + mid + w * 0.32f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_DOWN), alpha, isSel);
-            drawDpadArm(cv, cx - r, cy - w, cx - gap, cy + w, corner, "◀", cx - mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_LEFT), alpha, isSel);
-            drawDpadArm(cv, cx + gap, cy - w, cx + r, cy + w, corner, "▶", cx + mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_RIGHT), alpha, isSel);
+            drawStyledDpad(cv, cx, cy, r, alpha, isSel);
             return;
         }
 

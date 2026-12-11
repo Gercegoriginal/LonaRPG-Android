@@ -524,3 +524,87 @@ class Bitmap
     end
   end
 end
+
+
+# 3. Перевод недостающих пунктов меню настроек + безопасная загрузка модов
+module LonaOptionsTranslator
+  RU_MAP = {
+    "menu:system/screen_size"      => "Размер экрана",
+    "menu:system/screen_scale"     => "Масштаб экрана",
+    "GamePlay"                     => "Геймплей",
+    "oev_OutDress_always_parallel" => "Параллельная одежда",
+    "hom_EffectWet_when_lust"      => "Эффект влажности",
+    "GameOptions"                  => "Интерфейс",
+    "ui_opt_warping"               => "Зацикливание курсора",
+    "ui_opt_warping_mouse_off"     => "Без цикла при мыши",
+    "CACHE"                        => "Кэширование",
+    "PrecacheLonaPoseBitmaps"      => "Кэш поз Лоны",
+    "PrecacheLonaChcgBitmaps"      => "Кэш CHCG Лоны",
+    "PrecacheLonaAllBitmaps"       => "Кэш всех спрайтов Лоны",
+    "PrecacheNpcPrtBitmaps"        => "Кэш портретов NPC",
+    "DisablePartsClear"            => "Не очищать части тела",
+    "DisableChsMaterialClear"      => "Не очищать материалы CHS",
+    "DisableChsDataCacheClear"     => "Не очищать кэш CHS",
+    "DEBUG"                        => "Отладка",
+    "CHK_POSE_BITMAP"              => "Проверка спрайтов поз",
+    "CHK_NAME_ORDER"               => "Проверка порядка имён"
+  }
+
+  EN_MAP = {
+    "menu:system/screen_size"  => "Screen Size",
+    "menu:system/screen_scale" => "Screen Scale"
+  }
+
+  def self.translate_label(name)
+    s = name.to_s
+    is_ru = (defined?($lang) && $lang.to_s.upcase == "RUS")
+    if is_ru
+      return RU_MAP[s] if RU_MAP.key?(s)
+      return "Масштаб экрана (Alpha)" if s.include?("menu:system/screen_scale")
+    else
+      return EN_MAP[s] if EN_MAP.key?(s)
+      return "Screen Scale (Alpha)" if s.include?("menu:system/screen_scale")
+    end
+    name
+  end
+end
+
+@lona_tp_mod_done = false
+@lona_tp_opt_done = false
+@lona_hook_tp = TracePoint.new(:end) do |tp|
+  cls = tp.self
+  next unless cls.is_a?(Class)
+  cname = cls.name rescue nil
+
+  if !@lona_tp_mod_done && cname == "Mod" && cls.method_defined?(:load_scripts)
+    @lona_tp_mod_done = true
+    cls.class_eval do
+      unless method_defined?(:lona_safe_orig_load_scripts)
+        alias lona_safe_orig_load_scripts load_scripts
+        def load_scripts(*args)
+          lona_safe_orig_load_scripts(*args)
+        rescue Exception => e
+          msg = "[#{@id || @name}] #{e.class}: #{e.message}"
+          self.error = msg rescue (@error = msg; @enabled = false)
+          @loaded = false
+          false
+        end
+      end
+    end
+  end
+
+  if !@lona_tp_opt_done && cname == "Scene_TitleOption" && cls.method_defined?(:buildOptions)
+    @lona_tp_opt_done = true
+    cls.class_eval do
+      unless method_defined?(:lona_tr_orig_buildOptions)
+        alias lona_tr_orig_buildOptions buildOptions
+        def buildOptions(sym, name, *rest)
+          lona_tr_orig_buildOptions(sym, LonaOptionsTranslator.translate_label(name), *rest)
+        end
+      end
+    end
+  end
+
+  @lona_hook_tp.disable if @lona_tp_mod_done && @lona_tp_opt_done
+end
+@lona_hook_tp.enable

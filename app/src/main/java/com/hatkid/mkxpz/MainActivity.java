@@ -171,7 +171,7 @@ public class MainActivity extends SDLActivity
         mGamepad.setVisible(false);
 
         mTouch = new TouchOverlay(this, mGameId, mIsOneShot);
-        mTouch.setGlobal(Prefs.gamepadOpacity(this), Prefs.gamepadScale(this), Prefs.gamepadDiagonal(this));
+        mTouch.setGlobal(com.hatkid.mkxpz.ui.BsPrefs.getButtonOpacity(this), 100, true);
         mTouch.setListener(new TouchOverlay.Listener() {
             @Override public void onLayoutSaved(TouchLayout layout) {
                 Toast.makeText(MainActivity.this, R.string.touch_done, Toast.LENGTH_SHORT).show();
@@ -559,14 +559,21 @@ public class MainActivity extends SDLActivity
 
         // Раздел 3: Экран и система
         mDrawer.addSection(en ? "Display & System" : "Экран и система");
-        boolean modAsp = com.hatkid.mkxpz.ui.BsPrefs.isModerateAspect(this);
-        mDrawer.addToggleItem(R.drawable.ic_info,
-            en ? "Aspect Ratio" : "Экран",
-            modAsp ? "16:10" : "4:3",
+        int curOp = com.hatkid.mkxpz.ui.BsPrefs.getButtonOpacity(this);
+        mDrawer.addToggleItem(R.drawable.ic_gamepad,
+            en ? "Button Opacity" : "Прозрачность кнопок",
+            curOp + "%",
             true, () -> {
-                boolean nv = !modAsp;
-                com.hatkid.mkxpz.ui.BsPrefs.setModerateAspect(this, nv);
-                writeWideFlag(nv);
+                int[] steps = {25, 45, 65, 85, 100};
+                int next = steps[0];
+                for (int s : steps) {
+                    if (s > curOp) { next = s; break; }
+                }
+                com.hatkid.mkxpz.ui.BsPrefs.setButtonOpacity(this, next);
+                if (mTouch != null) {
+                    mTouch.setGlobal(next, 100, true);
+                    mTouch.invalidate();
+                }
                 rebuildDrawer();
             });
         mDrawer.addToggleItem(R.drawable.ic_info,
@@ -600,8 +607,8 @@ public class MainActivity extends SDLActivity
                 this,
                 "LonaRPG — Android Port",
                 en
-                    ? "Developed by Gerceg (admin of Telegram channel «Геймпад в кармане»)\n\nEngine base: mkxp-z\n• 2 control modes (Stick & D-Pad)\n• Live 16:10 / 4:3 screen switch\n• RU / EN switcher & save export"
-                    : "Разработал Gerceg (админ телеграм-канала «Геймпад в кармане»)\n\nОснова: движок mkxp-z\n• 2 режима управления (Стик и Крестовина)\n• Переключение 16:10 и 4:3 на лету\n• Переключение RU / EN и экспорт сохранений",
+                    ? "Developed by Gerceg (admin of Telegram channel «Геймпад в кармане»)\n\nEngine base: mkxp-z\n• 2 control modes (Stick & D-Pad)\n• Adjustable button opacity & vector icons\n• RU / EN switcher & save export"
+                    : "Разработал Gerceg (админ телеграм-канала «Геймпад в кармане»)\n\nОснова: движок mkxp-z\n• 2 режима управления (Стик и Крестовина)\n• Настройка прозрачности и векторные иконки\n• Переключение RU / EN и экспорт сохранений",
                 en ? "Close" : "Закрыть",
                 "Telegram",
                 () -> {
