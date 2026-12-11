@@ -359,3 +359,24 @@ end
     define_method(m) { |v| send(orig, !!v) }
   end
 end
+
+# Фикс Windows CRLF (\r\n) и BOM в файлах локализации Text/ и MailText
+module LonaTextCRLF
+  def parse(string)
+    super(string.to_s.delete("\r").sub(/\A\uFEFF/, ""))
+  end
+end
+
+module LonaMailCRLF
+  def decode_text(content, header)
+    super(content.to_s.delete("\r").sub(/\A\uFEFF/, ""), header)
+  end
+end
+
+TracePoint.new(:end) do |tp|
+  if tp.self.name == "Text" && tp.self.method_defined?(:parse)
+    tp.self.prepend(LonaTextCRLF)
+  elsif tp.self.name == "MailText" && tp.self.method_defined?(:decode_text)
+    tp.self.prepend(LonaMailCRLF)
+  end
+end.enable
