@@ -104,6 +104,20 @@ public class TouchLayout
         if (!altMigrated && !l.controls.isEmpty()) {
             l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_ALT_LEFT, "ALT", 0.71f, 0.70f, 48));
         }
+        boolean hasCombatKeys = false;
+        for (TouchControl c : l.controls) {
+            if (c.key == KeyEvent.KEYCODE_A || c.key == KeyEvent.KEYCODE_S || c.key == KeyEvent.KEYCODE_D) {
+                hasCombatKeys = true;
+                break;
+            }
+        }
+        if (!hasCombatKeys && !l.controls.isEmpty()) {
+            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_A, "A", 0.92f, 0.33f, 46));
+            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_S, "S", 0.82f, 0.43f, 46));
+            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_D, "D", 0.72f, 0.53f, 44));
+            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_Q, "Q", 0.07f, 0.28f, 44));
+            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_W, "W", 0.07f, 0.43f, 44));
+        }
         return l;
     }
 

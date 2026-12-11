@@ -40,6 +40,7 @@ module LonaOrigInput
     if (Input.pressex?(0xA2) rescue false) || (Input.pressex?(0xA3) rescue false) || (ORIG_PRESS.call(:CTRL) rescue false)
       buf[0x11] = 0x80; buf[0xA2] = 0x80 # CTRL (SKIP)
     end
+    [0x41, 0x53, 0x44, 0x51, 0x57].each { |vk| buf[vk] = 0x80 if (Input.pressex?(vk) rescue false) }
   end
 end
 

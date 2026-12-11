@@ -65,6 +65,8 @@ public class TouchOverlay extends FrameLayout
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textP = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint iconP = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path iconPath = new android.graphics.Path();
     private final RectF rect = new RectF();
 
     // pointer id -> what it is holding
@@ -308,21 +310,211 @@ public class TouchOverlay extends FrameLayout
         stroke.setStrokeWidth(Ui.dp(ctx, 1f));
         cv.drawCircle(cx, cy, r * 0.86f, stroke);
 
-        String t = TouchControl.MOUSE.equals(c.type) ? "🖱" : c.label;
-        if (!TouchControl.MOUSE.equals(c.type) && com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(ctx)) {
-            if ("RUN".equals(t)) t = "БЕГ";
-            else if ("SKIP".equals(t)) t = "ПРОП";
-            else if ("OK".equals(t)) t = "ОК";
-        }
-        float ts = r * (t.length() <= 2 ? 0.76f : t.length() <= 4 ? 0.48f : 0.36f);
-        textP.setTextSize(ts);
-        textP.setColor(on ? 0xFFFFF8E8 : 0xFFF0DFC8);
-        textP.setAlpha(Math.min(255, alpha + 90));
-        cv.drawText(t, cx, cy + ts * 0.35f, textP);
-        if (c.toggle) {
+        int fgColor = on ? 0xFFFFF8E8 : 0xFFF0DFC8;
+        int fgAlpha = Math.min(255, alpha + 90);
+        boolean hasIcon = !TouchControl.MOUSE.equals(c.type)
+                && drawButtonIcon(cv, c.key, cx, cy - r * 0.08f, r, fgColor, fgAlpha);
+
+        if (hasIcon) {
+            String sub = keySubLabel(c.key, c.label);
             textP.setTextSize(r * 0.26f);
-            textP.setColor(c.latched ? 0xFFF5C542 : 0xAA9E8A78);
-            cv.drawText(c.latched ? "●" : "○", cx, cy + r * 0.74f, textP);
+            textP.setColor(on ? 0xFFFFE6A3 : 0xFFD4A359);
+            textP.setAlpha(Math.min(255, alpha + 75));
+            cv.drawText(sub, cx, cy + r * 0.68f, textP);
+            if (c.toggle) {
+                textP.setTextSize(r * 0.22f);
+                textP.setColor(c.latched ? 0xFFF5C542 : 0xAA9E8A78);
+                cv.drawText(c.latched ? "●" : "○", cx, cy - r * 0.62f, textP);
+            }
+        } else {
+            String t = TouchControl.MOUSE.equals(c.type) ? "🖱" : c.label;
+            if (!TouchControl.MOUSE.equals(c.type) && com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(ctx)) {
+                if ("RUN".equals(t)) t = "БЕГ";
+                else if ("SKIP".equals(t)) t = "ПРОП";
+                else if ("OK".equals(t)) t = "ОК";
+            }
+            float ts = r * (t.length() <= 2 ? 0.76f : t.length() <= 4 ? 0.48f : 0.36f);
+            textP.setTextSize(ts);
+            textP.setColor(fgColor);
+            textP.setAlpha(fgAlpha);
+            cv.drawText(t, cx, cy + ts * 0.35f, textP);
+            if (c.toggle) {
+                textP.setTextSize(r * 0.26f);
+                textP.setColor(c.latched ? 0xFFF5C542 : 0xAA9E8A78);
+                cv.drawText(c.latched ? "●" : "○", cx, cy + r * 0.74f, textP);
+            }
+        }
+    }
+
+
+    private String keySubLabel(int key, String fallback)
+    {
+        switch (key) {
+            case KeyEvent.KEYCODE_Z: return "Z";
+            case KeyEvent.KEYCODE_X: return "X";
+            case KeyEvent.KEYCODE_SHIFT_LEFT: return "SHIFT";
+            case KeyEvent.KEYCODE_CTRL_LEFT: return "CTRL";
+            case KeyEvent.KEYCODE_ALT_LEFT: return "ALT";
+            case KeyEvent.KEYCODE_A: return "A";
+            case KeyEvent.KEYCODE_S: return "S";
+            case KeyEvent.KEYCODE_D: return "D";
+            case KeyEvent.KEYCODE_Q: return "Q";
+            case KeyEvent.KEYCODE_W: return "W";
+            default: return fallback;
+        }
+    }
+
+    private boolean drawButtonIcon(Canvas cv, int key, float cx, float cy, float r, int color, int alpha)
+    {
+        float s = r * 0.40f;
+        float sw = Math.max(Ui.dp(ctx, 1.7f), r * 0.085f);
+        iconP.reset();
+        iconP.setAntiAlias(true);
+        iconP.setColor(color);
+        iconP.setAlpha(alpha);
+        iconP.setStrokeCap(Paint.Cap.ROUND);
+        iconP.setStrokeJoin(Paint.Join.ROUND);
+        iconP.setStrokeWidth(sw);
+        iconPath.reset();
+
+        switch (key) {
+            case KeyEvent.KEYCODE_Z: {
+                // Звезда взаимодействия ✦
+                iconPath.moveTo(cx, cy - s * 1.05f);
+                iconPath.quadTo(cx, cy, cx + s * 1.05f, cy);
+                iconPath.quadTo(cx, cy, cx, cy + s * 1.05f);
+                iconPath.quadTo(cx, cy, cx - s * 1.05f, cy);
+                iconPath.quadTo(cx, cy, cx, cy - s * 1.05f);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 0.65f);
+                cv.drawCircle(cx, cy, s * 0.95f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_X: {
+                // Стилизованный крест отмены / меню
+                float d = s * 0.72f;
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.25f);
+                cv.drawLine(cx - d, cy - d, cx + d, cy + d, iconP);
+                cv.drawLine(cx + d, cy - d, cx - d, cy + d, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_SHIFT_LEFT: {
+                // Бег / Рывок (двойной шеврон + линии скорости)
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.15f);
+                iconPath.moveTo(cx - s * 0.15f, cy - s * 0.65f);
+                iconPath.lineTo(cx + s * 0.45f, cy);
+                iconPath.lineTo(cx - s * 0.15f, cy + s * 0.65f);
+                iconPath.moveTo(cx + s * 0.35f, cy - s * 0.65f);
+                iconPath.lineTo(cx + s * 0.95f, cy);
+                iconPath.lineTo(cx + s * 0.35f, cy + s * 0.65f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStrokeWidth(sw * 0.9f);
+                cv.drawLine(cx - s * 0.95f, cy - s * 0.28f, cx - s * 0.35f, cy - s * 0.28f, iconP);
+                cv.drawLine(cx - s * 0.80f, cy + s * 0.28f, cx - s * 0.30f, cy + s * 0.28f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_CTRL_LEFT: {
+                // Перемотка / Пропуск ▶▶
+                iconP.setStyle(Paint.Style.FILL);
+                iconPath.moveTo(cx - s * 0.85f, cy - s * 0.65f);
+                iconPath.lineTo(cx - s * 0.05f, cy);
+                iconPath.lineTo(cx - s * 0.85f, cy + s * 0.65f);
+                iconPath.close();
+                iconPath.moveTo(cx + s * 0.05f, cy - s * 0.65f);
+                iconPath.lineTo(cx + s * 0.85f, cy);
+                iconPath.lineTo(cx + s * 0.05f, cy + s * 0.65f);
+                iconPath.close();
+                cv.drawPath(iconPath, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_ALT_LEFT: {
+                // Поворот на месте ↻ + точка в центре
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.1f);
+                float ar = s * 0.72f;
+                rect.set(cx - ar, cy - ar, cx + ar, cy + ar);
+                cv.drawArc(rect, -55f, 275f, false, iconP);
+                // Наконечник стрелки справа сверху
+                float ax = cx + ar * 0.57f;
+                float ay = cy - ar * 0.82f;
+                iconPath.moveTo(ax - s * 0.42f, ay - s * 0.06f);
+                iconPath.lineTo(ax + s * 0.08f, ay + s * 0.08f);
+                iconPath.lineTo(ax - s * 0.06f, ay - s * 0.42f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy, s * 0.20f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_A: {
+                // Меч (атака / слот A)
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.25f);
+                cv.drawLine(cx - s * 0.70f, cy + s * 0.70f, cx + s * 0.78f, cy - s * 0.78f, iconP);
+                iconP.setStrokeWidth(sw * 1.1f);
+                cv.drawLine(cx - s * 0.55f, cy - s * 0.02f, cx + s * 0.02f, cy + s * 0.55f, iconP);
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx - s * 0.74f, cy + s * 0.74f, sw * 0.85f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_S: {
+                // Геральдический щит (защита / слот S)
+                iconPath.moveTo(cx - s * 0.72f, cy - s * 0.72f);
+                iconPath.lineTo(cx + s * 0.72f, cy - s * 0.72f);
+                iconPath.lineTo(cx + s * 0.72f, cy + s * 0.02f);
+                iconPath.quadTo(cx + s * 0.65f, cy + s * 0.62f, cx, cy + s * 0.92f);
+                iconPath.quadTo(cx - s * 0.65f, cy + s * 0.62f, cx - s * 0.72f, cy + s * 0.02f);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.1f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStrokeWidth(sw * 0.7f);
+                cv.drawLine(cx, cy - s * 0.70f, cx, cy + s * 0.88f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_D: {
+                // Молния (уворот / навык D)
+                iconPath.moveTo(cx + s * 0.18f, cy - s * 0.90f);
+                iconPath.lineTo(cx - s * 0.58f, cy + s * 0.08f);
+                iconPath.lineTo(cx + s * 0.04f, cy + s * 0.08f);
+                iconPath.lineTo(cx - s * 0.22f, cy + s * 0.92f);
+                iconPath.lineTo(cx + s * 0.60f, cy - s * 0.12f);
+                iconPath.lineTo(cx - s * 0.02f, cy - s * 0.12f);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawPath(iconPath, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_Q: {
+                // Флакон зелья (слот Q)
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.05f);
+                cv.drawCircle(cx, cy + s * 0.24f, s * 0.56f, iconP);
+                cv.drawLine(cx - s * 0.22f, cy - s * 0.30f, cx - s * 0.22f, cy - s * 0.72f, iconP);
+                cv.drawLine(cx + s * 0.22f, cy - s * 0.30f, cx + s * 0.22f, cy - s * 0.72f, iconP);
+                cv.drawLine(cx - s * 0.36f, cy - s * 0.74f, cx + s * 0.36f, cy - s * 0.74f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_W: {
+                // Магический кристалл / руна (слот W)
+                iconPath.moveTo(cx, cy - s * 0.92f);
+                iconPath.lineTo(cx + s * 0.62f, cy);
+                iconPath.lineTo(cx, cy + s * 0.92f);
+                iconPath.lineTo(cx - s * 0.62f, cy);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.05f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy, s * 0.22f, iconP);
+                return true;
+            }
+            default:
+                return false;
         }
     }
 
