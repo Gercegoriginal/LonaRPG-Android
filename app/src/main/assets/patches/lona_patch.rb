@@ -237,3 +237,88 @@ TracePoint.new(:end) do |tp|
     tp.disable
   end
 end.enable
+
+# 1. Регистронезависимые пути и слэши для File (фикс PaletteChanger и модов на Android)
+module LonaFS
+  ORIG_EXIST = File.method(:exist?)
+  ORIG_DIR   = File.method(:directory?)
+  @cache = {}
+
+  def self.resolve(path, write_mode = false)
+    return path unless path.is_a?(String)
+    p = path.tr("\\", "/")
+    return p if ORIG_EXIST.call(p)
+    key = p.downcase
+    return @cache[key] if !write_mode && @cache[key] && ORIG_EXIST.call(@cache[key])
+
+    parts = p.split("/")
+    cur = p.start_with?("/") ? "/" : "."
+    limit = write_mode ? parts.length - 1 : parts.length
+    i = 0
+    while i < limit
+      seg = parts[i]
+      if seg.nil? || seg.empty? || seg == "."
+        i += 1
+        next
+      end
+      cand = (cur == "." ? seg : (cur == "/" ? "/#{seg}" : "#{cur}/#{seg}"))
+      if ORIG_EXIST.call(cand)
+        cur = cand
+      elsif ORIG_DIR.call(cur)
+        low = seg.downcase
+        match = (Dir.entries(cur) rescue []).find { |e| e.downcase == low }
+        return p unless match
+        cur = (cur == "." ? match : (cur == "/" ? "/#{match}" : "#{cur}/#{match}"))
+      else
+        return p
+      end
+      i += 1
+    end
+    if write_mode && !parts.empty?
+      last = parts[-1]
+      cur = (cur == "." ? last : (cur == "/" ? "/#{last}" : "#{cur}/#{last}"))
+    end
+    @cache[key] = cur unless write_mode
+    cur
+  end
+end
+
+module LonaFilePatch
+  def exist?(path); super(LonaFS.resolve(path)); end
+  alias exists? exist?
+  def file?(path); super(LonaFS.resolve(path)); end
+  def directory?(path); super(LonaFS.resolve(path)); end
+  def size(path); super(LonaFS.resolve(path)); end
+  def size?(path); super(LonaFS.resolve(path)); end
+  def mtime(path); super(LonaFS.resolve(path)); end
+  def stat(path); super(LonaFS.resolve(path)); end
+  def read(path, *a, **kw); super(LonaFS.resolve(path), *a, **kw); end
+  def binread(path, *a, **kw); super(LonaFS.resolve(path), *a, **kw); end
+  def readlines(path, *a, **kw); super(LonaFS.resolve(path), *a, **kw); end
+  def open(path, *a, **kw, &blk)
+    wm = a[0].is_a?(String) && a[0].match?(/[wa+]/i)
+    super(LonaFS.resolve(path, wm), *a, **kw, &blk)
+  end
+  def new(path, *a, **kw)
+    wm = a[0].is_a?(String) && a[0].match?(/[wa+]/i)
+    super(LonaFS.resolve(path, wm), *a, **kw)
+  end
+end
+File.singleton_class.prepend(LonaFilePatch)
+
+# 2. Защита от ASCII-8BIT -> UTF-8 в 208_Han_Nama_ErrorLog.rb
+Encoding.default_external = Encoding::UTF_8
+class IO
+  unless method_defined?(:lona_orig_write)
+    alias lona_orig_write write
+    def write(*args)
+      lona_orig_write(*args)
+    rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
+      safe = args.map do |x|
+        s = x.to_s.dup.force_encoding(Encoding::UTF_8)
+        s.valid_encoding? ? s : s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: "?")
+      end
+      lona_orig_write(*safe)
+    end
+  end
+end
