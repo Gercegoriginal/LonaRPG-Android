@@ -526,6 +526,107 @@ public class TouchOverlay extends FrameLayout
         return false;
     }
 
+    private void drawStyledDpad(Canvas cv, float cx, float cy, float r, int alpha, boolean isSel)
+    {
+        boolean up = isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_UP);
+        boolean dn = isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_DOWN);
+        boolean lf = isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_LEFT);
+        boolean rt = isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_RIGHT);
+
+        // Внешняя тёмная подложка-диск с золотой каймой
+        fill.setColor(0xFF140D10);
+        fill.setAlpha(Math.max(45, (int) (alpha * 0.72f)));
+        cv.drawCircle(cx, cy, r * 1.02f, fill);
+
+        stroke.setColor(isSel ? 0xFFF5C542 : 0xFFD4A359);
+        stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.4f : 1.4f));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 45));
+        cv.drawCircle(cx, cy, r * 1.02f, stroke);
+
+        stroke.setStrokeWidth(Ui.dp(ctx, 0.9f));
+        stroke.setAlpha(Math.min(255, (int) (alpha * 0.45f)));
+        cv.drawCircle(cx, cy, r * 0.88f, stroke);
+
+        // Цельный силуэт креста
+        float armW = r * 0.31f;
+        float armL = r * 0.86f;
+        float rad  = Ui.dp(ctx, 7);
+
+        fill.setColor(0xFF21161A);
+        fill.setAlpha(Math.min(255, alpha + 25));
+        rect.set(cx - armW, cy - armL, cx + armW, cy + armL);
+        cv.drawRoundRect(rect, rad, rad, fill);
+        rect.set(cx - armL, cy - armW, cx + armL, cy + armW);
+        cv.drawRoundRect(rect, rad, rad, fill);
+
+        // Подсветка нажатых лучей
+        int hiCol = 0xFF7A1822;
+        if (up) {
+            fill.setColor(hiCol); fill.setAlpha(Math.min(255, alpha + 95));
+            rect.set(cx - armW, cy - armL, cx + armW, cy - armW * 0.65f);
+            cv.drawRoundRect(rect, rad, rad, fill);
+        }
+        if (dn) {
+            fill.setColor(hiCol); fill.setAlpha(Math.min(255, alpha + 95));
+            rect.set(cx - armW, cy + armW * 0.65f, cx + armW, cy + armL);
+            cv.drawRoundRect(rect, rad, rad, fill);
+        }
+        if (lf) {
+            fill.setColor(hiCol); fill.setAlpha(Math.min(255, alpha + 95));
+            rect.set(cx - armL, cy - armW, cx - armW * 0.65f, cy + armW);
+            cv.drawRoundRect(rect, rad, rad, fill);
+        }
+        if (rt) {
+            fill.setColor(hiCol); fill.setAlpha(Math.min(255, alpha + 95));
+            rect.set(cx + armW * 0.65f, cy - armW, cx + armL, cy + armW);
+            cv.drawRoundRect(rect, rad, rad, fill);
+        }
+
+        // Тонкая золотая окантовка лучей креста
+        stroke.setColor(0xFFD4A359);
+        stroke.setStrokeWidth(Ui.dp(ctx, 1.1f));
+        stroke.setAlpha(Math.min(255, alpha + 30));
+        rect.set(cx - armW, cy - armL, cx + armW, cy + armL);
+        cv.drawRoundRect(rect, rad, rad, stroke);
+        rect.set(cx - armL, cy - armW, cx + armL, cy + armW);
+        cv.drawRoundRect(rect, rad, rad, stroke);
+
+        // Центральный медальон
+        fill.setColor(0xFF140D10);
+        fill.setAlpha(Math.min(255, alpha + 45));
+        cv.drawCircle(cx, cy, armW * 0.52f, fill);
+        stroke.setColor(0xFFD4A359);
+        stroke.setAlpha(Math.min(255, alpha + 40));
+        cv.drawCircle(cx, cy, armW * 0.52f, stroke);
+
+        // Векторные шевроны-стрелки по 4 направлениям
+        float mid = r * 0.60f;
+        float aw  = r * 0.14f;
+        float ah  = r * 0.11f;
+        drawDpadChevron(cv, cx, cy - mid, aw, ah, 0, up, alpha);
+        drawDpadChevron(cv, cx, cy + mid, aw, ah, 1, dn, alpha);
+        drawDpadChevron(cv, cx - mid, cy, aw, ah, 2, lf, alpha);
+        drawDpadChevron(cv, cx + mid, cy, aw, ah, 3, rt, alpha);
+    }
+
+    private void drawDpadChevron(Canvas cv, float x, float y, float w, float h, int dir, boolean on, int alpha)
+    {
+        iconPath.reset();
+        switch (dir) {
+            case 0: iconPath.moveTo(x, y - h); iconPath.lineTo(x + w, y + h); iconPath.lineTo(x - w, y + h); break;
+            case 1: iconPath.moveTo(x, y + h); iconPath.lineTo(x + w, y - h); iconPath.lineTo(x - w, y - h); break;
+            case 2: iconPath.moveTo(x - h, y); iconPath.lineTo(x + h, y - w); iconPath.lineTo(x + h, y + w); break;
+            default: iconPath.moveTo(x + h, y); iconPath.lineTo(x - h, y - w); iconPath.lineTo(x - h, y + w); break;
+        }
+        iconPath.close();
+        iconP.reset();
+        iconP.setAntiAlias(true);
+        iconP.setStyle(Paint.Style.FILL);
+        iconP.setColor(on ? 0xFFFFF8E8 : 0xFFE5B869);
+        iconP.setAlpha(Math.min(255, alpha + (on ? 110 : 75)));
+        cv.drawPath(iconPath, iconP);
+    }
+
     private void drawDpadArm(Canvas cv, float l, float t, float rr, float b, float corner,
                              String arrow, float ax, float ay, boolean pressed, int alpha, boolean isSel)
     {
