@@ -93,7 +93,14 @@ module LonaKGLBridge
     when "kglVersion"            then KGLNative.version
     when "kglLoad"               then KGLNative.load
     when "kglBlank"              then (b = bmp(args[0])) ? KGLNative.blank(b) : 0
-    when "kglClear"              then (b = bmp(args[0])) ? KGLNative.clear(b, args[1].to_i) : 0
+    when "kglClear"
+      if (b = bmp(args[0]))
+        c = args[1].to_i & 0xFFFFFFFF
+        c -= 0x100000000 if c >= 0x80000000
+        KGLNative.clear(b, c)
+      else
+        0
+      end
     when "kglInvert"             then (b = bmp(args[0])) ? KGLNative.invert(b) : 0
     when "kglClone"              then (d = bmp(args[0]); s = bmp(args[1]); d && s ? KGLNative.clone(d, s) : 0)
     when "kglCompressAlpha"      then (b = bmp(args[0])) ? KGLNative.compress_alpha(b) : 0

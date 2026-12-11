@@ -453,21 +453,100 @@ public class BsHubActivity extends Activity {
         }
     }
 
+    private AlertDialog createLonaDialog(String title, View body, LinearLayout footer) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(18), dp(20), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF5140D10);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), 0x99D4A359);
+        card.setBackground(bg);
+
+        TextView titleTv = new TextView(this);
+        titleTv.setText(title);
+        titleTv.setTextColor(0xFFE5B869);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tLp.bottomMargin = dp(12);
+        card.addView(titleTv, tLp);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(body);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        card.addView(scroll, sLp);
+
+        if (footer != null) {
+            LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fLp.topMargin = dp(14);
+            card.addView(footer, fLp);
+        }
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(card).create();
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            dlg.getWindow().setLayout(dp(440), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        return dlg;
+    }
+
+    private TextView makeDialogRow(String text, boolean highlight) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(highlight ? 0xFFFFF5E6 : 0xFFE8DED2);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tv.setTypeface(highlight ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(highlight ? 0xCC7A1822 : 0xAA21171C);
+        bg.setStroke(dp(1), highlight ? 0xFFE5B869 : 0x44A88864);
+        tv.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private LinearLayout makeFooterRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.END);
+        return row;
+    }
+
     private void showLanguageDialog() {
         if (!isGameReady()) {
             Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
             return;
         }
         String cur = readGameLanguage();
-        int checked = Math.max(0, Arrays.asList(GAME_LANGS).indexOf(cur));
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Язык LonaRPG (Text/)")
-                .setSingleChoiceItems(GAME_LANGS, checked, (d, which) -> {
-                    writeGameLanguage(GAME_LANGS[which]);
-                    d.dismiss();
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        for (String lang : GAME_LANGS) {
+            boolean sel = lang.equals(cur);
+            TextView row = makeDialogRow((sel ? "●  " : "○  ") + lang, sel);
+            row.setOnClickListener(v -> {
+                writeGameLanguage(lang);
+                if (ref[0] != null) ref[0].dismiss();
+            });
+            body.addView(row);
+        }
+
+        TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
+        close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(close);
+        ref[0] = createLonaDialog("Язык LonaRPG (Text/)", body, footer);
     }
 
     private File modsDir() {
@@ -495,35 +574,63 @@ public class BsHubActivity extends Activity {
             return;
         }
         List<File> mods = listInstalledMods();
-        String[] names = new String[mods.size() + 1];
-        names[0] = "+ Установить мод из .ZIP";
-        for (int i = 0; i < mods.size(); i++) {
-            names[i + 1] = "📦 " + mods.get(i).getName() + "  (нажмите для удаления)";
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        TextView addBtn = makeDialogRow("+ Установить мод из .ZIP", true);
+        addBtn.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/zip");
+            startActivityForResult(intent, REQ_IMPORT_MOD);
+        });
+        body.addView(addBtn);
+
+        if (mods.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Моды пока не установлены");
+            empty.setTextColor(0xAAbfb3a6);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            empty.setPadding(dp(4), dp(6), dp(4), dp(6));
+            body.addView(empty);
+        } else {
+            for (File target : mods) {
+                TextView row = makeDialogRow("📦 " + target.getName() + "   (удалить)", false);
+                row.setOnClickListener(v -> {
+                    if (ref[0] != null) ref[0].dismiss();
+                    LinearLayout cBody = new LinearLayout(this);
+                    cBody.setOrientation(LinearLayout.VERTICAL);
+                    TextView msg = new TextView(this);
+                    msg.setText("Удалить папку мода " + target.getName() + "?");
+                    msg.setTextColor(0xFFE8DED2);
+                    msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                    cBody.addView(msg);
+                    LinearLayout cFoot = makeFooterRow();
+                    final AlertDialog[] cref = new AlertDialog[1];
+                    TextView no = makePillButton("Отмена", 0xCC241B20, 0x77A88864);
+                    no.setOnClickListener(v2 -> { if (cref[0] != null) cref[0].dismiss(); });
+                    cFoot.addView(no, pillLp(8));
+                    TextView yes = makePillButton("Удалить", 0xDD8C1D28, 0xFFE5B869);
+                    yes.setOnClickListener(v2 -> {
+                        deleteRecursive(target);
+                        refreshDynamicLabels();
+                        Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
+                        if (cref[0] != null) cref[0].dismiss();
+                    });
+                    cFoot.addView(yes);
+                    cref[0] = createLonaDialog("Удалить мод?", cBody, cFoot);
+                });
+                body.addView(row);
+            }
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Моды (ModScripts/_Mods)")
-                .setItems(names, (d, which) -> {
-                    if (which == 0) {
-                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                        intent.addCategory(Intent.CATEGORY_OPENABLE);
-                        intent.setType("application/zip");
-                        startActivityForResult(intent, REQ_IMPORT_MOD);
-                    } else {
-                        File target = mods.get(which - 1);
-                        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                                .setTitle("Удалить мод?")
-                                .setMessage("Удалить папку " + target.getName() + "?")
-                                .setPositiveButton("Удалить", (d2, w2) -> {
-                                    deleteRecursive(target);
-                                    refreshDynamicLabels();
-                                    Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
-                                })
-                                .setNegativeButton("Отмена", null)
-                                .show();
-                    }
-                })
-                .setNegativeButton("Закрыть", null)
-                .show();
+
+        TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
+        close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(close);
+        ref[0] = createLonaDialog("Моды (ModScripts/_Mods)", body, footer);
     }
 
     private void showSavesDialog() {
@@ -531,26 +638,37 @@ public class BsHubActivity extends Activity {
             Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
             return;
         }
-        String[] items = {"Экспортировать сохранения (.ZIP)", "Импортировать сохранения (.rvdata2 / .ZIP)"};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Сохранения LonaRPG")
-                .setItems(items, (d, which) -> {
-                    if (which == 0) {
-                        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                        i.addCategory(Intent.CATEGORY_OPENABLE);
-                        i.setType("application/zip");
-                        i.putExtra(Intent.EXTRA_TITLE, "LonaRPG_saves.zip");
-                        startActivityForResult(i, REQ_EXPORT_SAVES);
-                    } else {
-                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                        i.addCategory(Intent.CATEGORY_OPENABLE);
-                        i.setType("*/*");
-                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                        startActivityForResult(i, REQ_IMPORT_SAVES);
-                    }
-                })
-                .setNegativeButton("Закрыть", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        TextView exp = makeDialogRow("Экспортировать сохранения (.ZIP)", false);
+        exp.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_TITLE, "LonaRPG_saves.zip");
+            startActivityForResult(i, REQ_EXPORT_SAVES);
+        });
+        body.addView(exp);
+
+        TextView imp = makeDialogRow("Импортировать сохранения (.rvdata2 / .ZIP)", false);
+        imp.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(i, REQ_IMPORT_SAVES);
+        });
+        body.addView(imp);
+
+        TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
+        close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(close);
+        ref[0] = createLonaDialog("Сохранения LonaRPG", body, footer);
     }
 
     private void showSettingsDialog() {
@@ -566,30 +684,66 @@ public class BsHubActivity extends Activity {
                 "Показывать счётчик FPS",
                 "Сразу запускать игру без хаба"
         };
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Настройки порта")
-                .setMultiChoiceItems(labels, states, (d, which, checked) -> {
-                    if (which == 0) BsPrefs.setModerateAspect(this, checked);
-                    else if (which == 1) BsPrefs.setControlMode(this, checked ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
-                    else if (which == 2) BsPrefs.setShowFps(this, checked);
-                    else if (which == 3) BsPrefs.setDirectLaunch(this, checked);
-                })
-                .setPositiveButton("Готово", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView row = makeDialogRow((states[idx] ? "☑  " : "☐  ") + labels[idx], states[idx]);
+            row.setOnClickListener(v -> {
+                states[idx] = !states[idx];
+                if (idx == 0) BsPrefs.setModerateAspect(this, states[idx]);
+                else if (idx == 1) BsPrefs.setControlMode(this, states[idx] ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
+                else if (idx == 2) BsPrefs.setShowFps(this, states[idx]);
+                else if (idx == 3) BsPrefs.setDirectLaunch(this, states[idx]);
+                row.setText((states[idx] ? "☑  " : "☐  ") + labels[idx]);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(10));
+                bg.setColor(states[idx] ? 0xCC7A1822 : 0xAA21171C);
+                bg.setStroke(dp(1), states[idx] ? 0xFFE5B869 : 0x44A88864);
+                row.setBackground(bg);
+            });
+            body.addView(row);
+        }
+
+        TextView done = makePillButton("Готово", 0xDD7A1822, 0xFFE5B869);
+        done.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(done);
+        ref[0] = createLonaDialog("Настройки порта", body, footer);
     }
 
     private void showAboutDialog() {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("О порте LonaRPG")
-                .setMessage("Нативный порт LonaRPG (B.0.10.8.05) на Android.\n\n"
-                        + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
-                        + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
-                        + "• Автор порта: Gerceg\n"
-                        + "• Telegram-канал: @gpvkr")
-                .setPositiveButton("Поддержать", (d, w) -> openUrl(DONATE_URL))
-                .setNeutralButton("Канал @gpvkr", (d, w) -> openUrl(TG_URL))
-                .setNegativeButton("Закрыть", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        TextView msg = new TextView(this);
+        msg.setText("Нативный порт LonaRPG (B.0.10.8.05) на Android.\n\n"
+                + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
+                + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
+                + "• Автор порта: Gerceg\n"
+                + "• Telegram-канал: @gpvkr");
+        msg.setTextColor(0xFFE8DED2);
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        msg.setLineSpacing(dp(3), 1f);
+        body.addView(msg);
+
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        TextView tg = makePillButton("Канал @gpvkr", 0xCC18222D, 0xFF64B5F6);
+        tg.setOnClickListener(v -> openUrl(TG_URL));
+        footer.addView(tg, pillLp(8));
+
+        TextView donate = makePillButton("♥ Поддержать", 0xDD6B1E28, 0xFFE5B869);
+        donate.setOnClickListener(v -> openUrl(DONATE_URL));
+        footer.addView(donate, pillLp(8));
+
+        TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
+        close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(close);
+
+        ref[0] = createLonaDialog("О порте LonaRPG", body, footer);
     }
 
     private void extractBundledAsset() {
