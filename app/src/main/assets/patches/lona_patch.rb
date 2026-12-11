@@ -574,7 +574,9 @@ end
 @lona_hook_tp = TracePoint.new(:end) do |tp|
   cls = tp.self
   next unless cls.is_a?(Class)
+  next if cls.frozen? || cls == NilClass || cls == TrueClass || cls == FalseClass
   cname = cls.name rescue nil
+  next unless cname == "Mod" || cname == "Scene_TitleOption"
 
   if !@lona_tp_mod_done && cname == "Mod" && cls.method_defined?(:load_scripts)
     @lona_tp_mod_done = true
