@@ -117,7 +117,6 @@ void CUSLBindingInit();
 #endif
 
 void httpBindingInit();
-    kgl2BindingInit();
 void kgl2BindingInit();
 
 RB_METHOD(mkxpDelta);
@@ -209,6 +208,7 @@ static void mriBindingInit()
 #endif
 
 	httpBindingInit();
+    kgl2BindingInit();
 
 	if (rgssVer >= 3) {
 		_rb_define_module_function(rb_mKernel, "rgss_main", mriRgssMain);
