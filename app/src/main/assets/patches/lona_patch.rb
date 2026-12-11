@@ -446,9 +446,31 @@ class << Graphics
   end
 end
 
-# 2. Посимвольный рендер стрелок через VL Gothic (фикс квадратиков □ в подсказках)
+# 2. Посимвольный рендер стрелок и спецсимволов через VL Gothic / Noto Sans CJK (фикс квадратиков □)
 class Bitmap
-  ARROW_RE = /([↑↓←→▲▼◀▶⇧⇩⇦⇨]+)/
+  ARROW_MAP = {
+    "\u2B06" => "↑", "\u21D1" => "↑", "\u21E7" => "↑", "\u25B2" => "↑", "\u25B3" => "↑", "\u2BC5" => "↑", "\u{1F811}" => "↑", "\u{1F829}" => "↑",
+    "\u2B07" => "↓", "\u21D3" => "↓", "\u21E9" => "↓", "\u25BC" => "↓", "\u25BD" => "↓", "\u2BC6" => "↓", "\u{1F813}" => "↓", "\u{1F82B}" => "↓",
+    "\u2B05" => "←", "\u21D0" => "←", "\u21E6" => "←", "\u25C0" => "←", "\u25C4" => "←", "\u25C1" => "←", "\u2BC7" => "←", "\u{1F810}" => "←", "\u{1F828}" => "←",
+    "\u27A1" => "→", "\u2B95" => "→", "\u21D2" => "→", "\u21E8" => "→", "\u25B6" => "→", "\u25BA" => "→", "\u25B7" => "→", "\u2BC8" => "→", "\u{1F812}" => "→", "\u{1F82A}" => "→",
+    "\uFE0F" => "",  "\uFE0E" => ""
+  }
+  ARROW_NORM_RE = Regexp.union(ARROW_MAP.keys)
+  SPECIAL_GLYPH_RE = /([^\x00-\x7F\u0400-\u04FF«»—–…№]+)/
+
+  def self.lona_arrow_font
+    @lona_arrow_font ||= begin
+      candidates = [
+        "VL Gothic",
+        "VL-Gothic-Regular",
+        "Noto Sans CJK TC Black",
+        "Noto Sans CJK TC Medium",
+        "Noto Sans CJK TC",
+        "VL PGothic"
+      ]
+      candidates.find { |f| Font.exist?(f) rescue false } || "VL Gothic"
+    end
+  end
 
   unless method_defined?(:lona_arrow_orig_draw_text)
     alias lona_arrow_orig_draw_text draw_text
@@ -466,18 +488,21 @@ class Bitmap
 
       str = str.dup.force_encoding("UTF-8")
       str = str.encode("UTF-8", "UTF-8", invalid: :replace, undef: :replace) unless str.valid_encoding?
-      return lona_arrow_orig_draw_text(*args) unless str.match?(ARROW_RE)
+      str = str.gsub(ARROW_NORM_RE, ARROW_MAP)
 
+      return lona_arrow_orig_draw_text(x, y, w, h, str, align) unless str.match?(SPECIAL_GLYPH_RE)
+
+      arrow_font = Bitmap.lona_arrow_font
       orig_font = self.font.name
       begin
         unless str.match?(/[а-яА-ЯёЁ]/)
-          self.font.name = "VL Gothic"
+          self.font.name = arrow_font
           return lona_arrow_orig_draw_text(x, y, w, h, str, align)
         end
 
-        parts = str.split(ARROW_RE).reject(&:empty?)
+        parts = str.split(SPECIAL_GLYPH_RE).reject(&:empty?)
         widths = parts.map do |part|
-          self.font.name = part.match?(ARROW_RE) ? "VL Gothic" : orig_font
+          self.font.name = part.match?(SPECIAL_GLYPH_RE) ? arrow_font : orig_font
           text_size(part).width
         end
         total_w = widths.sum
@@ -487,7 +512,7 @@ class Bitmap
                 else x
                 end
         parts.each_with_index do |part, idx|
-          self.font.name = part.match?(ARROW_RE) ? "VL Gothic" : orig_font
+          self.font.name = part.match?(SPECIAL_GLYPH_RE) ? arrow_font : orig_font
           cw = widths[idx]
           lona_arrow_orig_draw_text(cur_x, y, cw + 8, h, part, 0)
           cur_x += cw
