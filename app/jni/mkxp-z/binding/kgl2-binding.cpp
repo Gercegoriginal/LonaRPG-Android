@@ -245,7 +245,7 @@ RB_METHOD(kglClone) {
     PixelBuf &sbuf = ensureBuf(src, true);
     PixelBuf &dbuf = ensureBuf(dst, false);
     if (sbuf.data.size() == dbuf.data.size()) {
-        std::memcpy(dbuf.data.data(), sbuf.data.data(), sbuf.data.size());
+        memcpy(dbuf.data.data(), sbuf.data.data(), sbuf.data.size());
     }
     return INT2FIX(1);
 }
