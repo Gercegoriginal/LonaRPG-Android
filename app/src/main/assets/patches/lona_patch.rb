@@ -34,6 +34,12 @@ module LonaOrigInput
         vks.each { |vk| buf[vk] = 0x80 }
       end
     end
+    if (Input.pressex?(226) rescue false) || (Input.pressex?(230) rescue false)
+      buf[0x12] = 0x80; buf[0xA4] = 0x80 # ALT
+    end
+    if (Input.pressex?(224) rescue false) || (Input.pressex?(228) rescue false)
+      buf[0x11] = 0x80; buf[0xA2] = 0x80 # CTRL (SKIP)
+    end
   end
 end
 
@@ -380,3 +386,30 @@ TracePoint.new(:end) do |tp|
     tp.self.prepend(LonaMailCRLF)
   end
 end.enable
+
+# Фоллбэк на VL Gothic для стрелок и спецсимволов (фикс квадратиков □ в тексте)
+class Font
+  FALLBACK_FONT = "VL Gothic"
+
+  def self.lona_with_fallback(val)
+    arr = val.is_a?(Array) ? val.dup : [val]
+    arr << FALLBACK_FONT unless arr.include?(FALLBACK_FONT)
+    arr
+  end
+
+  class << self
+    unless method_defined?(:lona_orig_default_name=)
+      alias lona_orig_default_name= default_name=
+      def default_name=(val)
+        send(:lona_orig_default_name=, Font.lona_with_fallback(val))
+      end
+    end
+  end
+
+  unless method_defined?(:lona_orig_name=)
+    alias lona_orig_name= name=
+    def name=(val)
+      send(:lona_orig_name=, Font.lona_with_fallback(val))
+    end
+  end
+end

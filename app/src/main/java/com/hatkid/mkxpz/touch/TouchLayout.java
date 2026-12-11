@@ -27,6 +27,7 @@ public class TouchLayout
         {"X (Отмена / Меню)", KeyEvent.KEYCODE_X},
         {"RUN (Бег / Shift)", KeyEvent.KEYCODE_SHIFT_LEFT},
         {"SKIP (Пропуск / Ctrl)", KeyEvent.KEYCODE_CTRL_LEFT},
+        {"ALT (Поворот)", KeyEvent.KEYCODE_ALT_LEFT},
         {"L (Страница ←)", KeyEvent.KEYCODE_Q},
         {"R (Страница →)", KeyEvent.KEYCODE_W},
         {"Enter", KeyEvent.KEYCODE_ENTER},
@@ -107,6 +108,7 @@ public class TouchLayout
         TouchControl run = new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_SHIFT_LEFT, "RUN", 0.80f, 0.60f, 48);
         run.toggle = true;
         l.controls.add(run);
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_ALT_LEFT, "ALT", 0.24f, 0.85f, 46));
         l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_CTRL_LEFT, "SKIP", 0.92f, 0.53f, 48));
         return l;
     }

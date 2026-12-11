@@ -228,60 +228,100 @@ public class TouchOverlay extends FrameLayout
         float cx = px(c), cy = py(c), r = radius(c);
         float a = editing ? Math.max(0.35f, c.opacity / 100f) : globalOpacity * c.opacity / 100f;
         boolean on = c.pressed || c.latched;
-        int alpha = (int) (255 * Math.min(1f, a * (on ? 1.8f : 1f)));
-        fill.setColor(on ? 0xE6C22942 : 0xCC160D10);
-        fill.setAlpha(on ? Math.min(255, alpha + 40) : alpha);
-        stroke.setColor(c == selected ? 0xFFF5C542 : 0xFF8C3B4A);
-        stroke.setAlpha(c == selected ? 255 : Math.min(255, alpha + 45));
-        stroke.setStrokeWidth(Ui.dp(ctx, c == selected ? 3 : 1.5f));
-        textP.setColor(on ? 0xFFFAF2F3 : 0xFFF3E9EB);
-        textP.setAlpha(Math.min(255, alpha + 80));
+        int alpha = (int) (255 * Math.min(1f, a * (on ? 1.55f : 1f)));
+        boolean isSel = (c == selected);
 
         if (TouchControl.DPAD.equals(c.type)) {
             if (controlMode == com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK) {
-                float baseR = r * 0.88f;
-                fill.setColor(0xFF141414);
-                fill.setAlpha(Math.max(45, (int) (alpha * 0.85f)));
+                float baseR = r * 0.90f;
+                fill.setShader(new android.graphics.RadialGradient(
+                        cx, cy, baseR,
+                        new int[]{0xCC1E1216, 0xDD110A0D, 0xEE090507},
+                        new float[]{0f, 0.72f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP));
+                fill.setAlpha(Math.max(60, (int) (alpha * 0.9f)));
                 cv.drawCircle(cx, cy, baseR, fill);
+                fill.setShader(null);
+
+                stroke.setColor(isSel ? 0xFFF5C542 : 0xBBD4A359);
+                stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 35));
+                stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.5f : 1.5f));
                 cv.drawCircle(cx, cy, baseR, stroke);
+
+                stroke.setColor(0x558C3B4A);
+                stroke.setStrokeWidth(Ui.dp(ctx, 1f));
+                cv.drawCircle(cx, cy, baseR * 0.84f, stroke);
+
                 float knobR = baseR * 0.42f;
                 float kx = cx + (stickActive ? stickDx : 0f);
                 float ky = cy + (stickActive ? stickDy : 0f);
-                fill.setColor(0xFFC22942);
-                fill.setAlpha(Math.min(255, Math.max(110, alpha + (stickActive ? 90 : 30))));
+                fill.setShader(new android.graphics.RadialGradient(
+                        kx - knobR * 0.28f, ky - knobR * 0.28f, knobR * 1.2f,
+                        stickActive ? new int[]{0xFFE84A5F, 0xFF9E1B2E, 0xFF4A0A14}
+                                    : new int[]{0xFFB83244, 0xFF6E1420, 0xFF2E080E},
+                        new float[]{0f, 0.6f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP));
+                fill.setAlpha(Math.min(255, Math.max(130, alpha + (stickActive ? 80 : 35))));
                 cv.drawCircle(kx, ky, knobR, fill);
-                stroke.setColor(0xFF141414);
-                stroke.setAlpha(Math.min(255, alpha + 80));
+                fill.setShader(null);
+
+                stroke.setColor(stickActive ? 0xFFF5C542 : 0xFFD4A359);
+                stroke.setAlpha(Math.min(255, alpha + 70));
+                stroke.setStrokeWidth(Ui.dp(ctx, 1.5f));
                 cv.drawCircle(kx, ky, knobR, stroke);
                 return;
             }
             float w = r * 0.34f;
-            float gap = r * 0.28f;
-            float corner = w * 0.38f;
-            textP.setTextSize(w * 0.85f);
+            float gap = r * 0.26f;
+            float corner = w * 0.36f;
+            textP.setTextSize(w * 0.82f);
             float mid = (gap + r) * 0.5f;
-            drawDpadArm(cv, cx - w, cy - r, cx + w, cy - gap, corner, "▲", cx, cy - mid + w * 0.28f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_UP), alpha, c == selected);
-            drawDpadArm(cv, cx - w, cy + gap, cx + w, cy + r, corner, "▼", cx, cy + mid + w * 0.32f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_DOWN), alpha, c == selected);
-            drawDpadArm(cv, cx - r, cy - w, cx - gap, cy + w, corner, "◀", cx - mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_LEFT), alpha, c == selected);
-            drawDpadArm(cv, cx + gap, cy - w, cx + r, cy + w, corner, "▶", cx + mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_RIGHT), alpha, c == selected);
+            drawDpadArm(cv, cx - w, cy - r, cx + w, cy - gap, corner, "▲", cx, cy - mid + w * 0.28f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_UP), alpha, isSel);
+            drawDpadArm(cv, cx - w, cy + gap, cx + w, cy + r, corner, "▼", cx, cy + mid + w * 0.32f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_DOWN), alpha, isSel);
+            drawDpadArm(cv, cx - r, cy - w, cx - gap, cy + w, corner, "◀", cx - mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_LEFT), alpha, isSel);
+            drawDpadArm(cv, cx + gap, cy - w, cx + r, cy + w, corner, "▶", cx + mid, cy + w * 0.30f, isDpadKeyHeld(KeyEvent.KEYCODE_DPAD_RIGHT), alpha, isSel);
             return;
         }
-        if (TouchControl.MOUSE.equals(c.type) && layout.mouseMode)
-            fill.setColor(0xFFF5C542);
+
+        boolean isMouseOn = TouchControl.MOUSE.equals(c.type) && layout.mouseMode;
+        int[] colors = isMouseOn
+                ? new int[]{0xFFE8C068, 0xFFB07D2B, 0xFF5A3B0E}
+                : (on ? new int[]{0xFFD93B4E, 0xFF8C1828, 0xFF420912}
+                      : new int[]{0xDD2E1D23, 0xDD1A1014, 0xEE0D070A});
+        fill.setShader(new android.graphics.RadialGradient(
+                cx - r * 0.28f, cy - r * 0.30f, r * 1.25f,
+                colors, new float[]{0f, 0.62f, 1f},
+                android.graphics.Shader.TileMode.CLAMP));
+        fill.setAlpha(on ? Math.min(255, alpha + 55) : alpha);
         cv.drawCircle(cx, cy, r, fill);
+        fill.setShader(null);
+
+        // Внешняя бронзово-золотая окантовка
+        stroke.setColor(isSel ? 0xFFF5C542 : (on ? 0xFFF5D07A : 0xFFD4A359));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 55));
+        stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.8f : (on ? 2.0f : 1.5f)));
         cv.drawCircle(cx, cy, r, stroke);
+
+        // Внутреннее декоративное кольцо
+        stroke.setColor(on ? 0x88FFE6A3 : 0x44D4A359);
+        stroke.setStrokeWidth(Ui.dp(ctx, 1f));
+        cv.drawCircle(cx, cy, r * 0.86f, stroke);
+
         String t = TouchControl.MOUSE.equals(c.type) ? "🖱" : c.label;
         if (!TouchControl.MOUSE.equals(c.type) && com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(ctx)) {
             if ("RUN".equals(t)) t = "БЕГ";
             else if ("SKIP".equals(t)) t = "ПРОП";
             else if ("OK".equals(t)) t = "ОК";
         }
-        float ts = r * (t.length() <= 2 ? 0.8f : t.length() <= 4 ? 0.5f : 0.38f);
+        float ts = r * (t.length() <= 2 ? 0.76f : t.length() <= 4 ? 0.48f : 0.36f);
         textP.setTextSize(ts);
+        textP.setColor(on ? 0xFFFFF8E8 : 0xFFF0DFC8);
+        textP.setAlpha(Math.min(255, alpha + 90));
         cv.drawText(t, cx, cy + ts * 0.35f, textP);
         if (c.toggle) {
-            textP.setTextSize(r * 0.28f);
-            cv.drawText(c.latched ? "●" : "○", cx, cy + r * 0.75f, textP);
+            textP.setTextSize(r * 0.26f);
+            textP.setColor(c.latched ? 0xFFF5C542 : 0xAA9E8A78);
+            cv.drawText(c.latched ? "●" : "○", cx, cy + r * 0.74f, textP);
         }
     }
 
@@ -300,14 +340,21 @@ public class TouchOverlay extends FrameLayout
                              String arrow, float ax, float ay, boolean pressed, int alpha, boolean isSel)
     {
         rect.set(l, t, rr, b);
-        fill.setColor(pressed ? 0xE6C22942 : 0xCC160D10);
-        fill.setAlpha(pressed ? Math.min(255, alpha + 90) : alpha);
-        stroke.setColor(isSel ? 0xFFF5C542 : 0xFF8C3B4A);
-        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 45));
+        fill.setShader(new android.graphics.LinearGradient(
+                l, t, l, b,
+                pressed ? new int[]{0xFFD93B4E, 0xFF7A1422} : new int[]{0xDD2B1B21, 0xEE120A0D},
+                null, android.graphics.Shader.TileMode.CLAMP));
+        fill.setAlpha(pressed ? Math.min(255, alpha + 80) : alpha);
         cv.drawRoundRect(rect, corner, corner, fill);
+        fill.setShader(null);
+
+        stroke.setColor(isSel ? 0xFFF5C542 : (pressed ? 0xFFF5D07A : 0xFFD4A359));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 45));
+        stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.4f : 1.4f));
         cv.drawRoundRect(rect, corner, corner, stroke);
-        textP.setColor(pressed ? 0xFFFAF2F3 : 0xFFF3E9EB);
-        textP.setAlpha(Math.min(255, alpha + 80));
+
+        textP.setColor(pressed ? 0xFFFFF8E8 : 0xFFE8D5BE);
+        textP.setAlpha(Math.min(255, alpha + 85));
         cv.drawText(arrow, ax, ay, textP);
     }
 
