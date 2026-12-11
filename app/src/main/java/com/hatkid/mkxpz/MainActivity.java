@@ -457,7 +457,7 @@ public class MainActivity extends SDLActivity
         // Top center: the corners are used by the gamepad L/R buttons
         lp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        lp.rightMargin = dp(10);
+        lp.rightMargin = Math.round(10 * getResources().getDisplayMetrics().density);
         mMenuButton.setAlpha(0.45f);
         lp.setMargins(0, Ui.dp(this, 6), 0, 0);
         mLayout.addView(mMenuButton, lp);
