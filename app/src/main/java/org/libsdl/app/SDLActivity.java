@@ -1541,7 +1541,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         card.setPadding(pad, pad, pad, pad);
 
         TextView badge = new TextView(this);
-        badge.setText("RED HOOD'S WOODS");
+        badge.setText("LONARPG");
         badge.setTextSize(10f);
         badge.setTextColor(0xFFFAF2F3);
         badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);

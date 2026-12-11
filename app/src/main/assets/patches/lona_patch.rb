@@ -1,4 +1,82 @@
-# LonaRPG Android Native Bridge (KGL2 C++ + Windows DLL shims + FPS)
+# LonaRPG Android Native Bridge (KGL2 C++ + DL/Input + Windows API shims)
+
+module LonaOrigInput
+  ORIG_UPDATE = Input.method(:update)
+  ORIG_PRESS  = Input.method(:press?)
+  @last_frame = -1
+
+  KEY_MAP = {
+    :LEFT  => [0x25],
+    :UP    => [0x26],
+    :RIGHT => [0x27],
+    :DOWN  => [0x28],
+    :C     => [0x0D, 0x20, 0x5A], # Enter, Space, Z
+    :B     => [0x1B, 0x58, 0x60], # Esc, X, Num0
+    :A     => [0x10, 0xA0],       # Shift
+    :X     => [0x41],             # A
+    :Y     => [0x53],             # S
+    :Z     => [0x44],             # D
+    :L     => [0x51],             # Q
+    :R     => [0x57]              # W
+  }
+
+  def self.fill_keyboard_state(cptr)
+    fc = Graphics.frame_count rescue -1
+    if fc != @last_frame
+      @last_frame = fc
+      ORIG_UPDATE.call rescue nil
+    end
+    return unless cptr
+    buf = cptr.bytes
+    buf.fill(0)
+    KEY_MAP.each do |sym, vks|
+      if (ORIG_PRESS.call(sym) rescue false)
+        vks.each { |vk| buf[vk] = 0x80 }
+      end
+    end
+  end
+end
+
+# Эмуляция удалённого в Ruby 3.1 модуля DL для 1000_Hime_AllKey.rb
+unless defined?(DL)
+  module DL
+    PTRS = {}
+    @next_id = 1000
+
+    def self.malloc(size)
+      @next_id += 1
+      @next_id
+    end
+
+    class CPtr
+      attr_reader :bytes, :size
+
+      def initialize(addr, size = 256)
+        @addr = addr.to_i
+        @size = size.to_i
+        @bytes = Array.new(@size, 0)
+        DL::PTRS[@addr] = self
+      end
+
+      def [](idx)
+        @bytes[idx].to_i
+      end
+
+      def []=(idx, val)
+        @bytes[idx] = val.to_i & 0xFF
+      end
+
+      def to_i
+        @addr
+      end
+
+      def to_s(len = @size)
+        @bytes[0, len].pack("C*")
+      end
+      alias to_str to_s
+    end
+  end
+end
 
 module LonaKGLBridge
   def self.bmp(id)
@@ -46,11 +124,40 @@ class Win32API
   def call(*args)
     return LonaKGLBridge.dispatch(@func, args) if @is_kgl
     case @func
-    when "GetCommandLine"      then ""
-    when "XInputGetState"      then 1167 # ERROR_DEVICE_NOT_CONNECTED
-    when "GetSystemMetrics"    then (args[0] == 0 ? Graphics.width : Graphics.height)
-    when "GetKeyboardLayout"   then 0x0409
-    when "get_mouse_wheel"     then 0
+    when "GetKeyboardState"
+      LonaOrigInput.fill_keyboard_state(DL::PTRS[args[0].to_i])
+      1
+    when "SetKeyboardState"
+      1
+    when "GetSystemMetrics"
+      case args[0].to_i
+      when 0 then 1280
+      when 1 then 720
+      else 0
+      end
+    when "GetClientRect", "GetWindowRect"
+      args[1].replace([0, 0, 1280, 720].pack("l4")) if args[1].is_a?(String)
+      1
+    when "SystemParametersInfo"
+      args[2].replace([0, 0, 1280, 720].pack("l4")) if args[2].is_a?(String)
+      1
+    when "GetCursorPos"
+      if args[0].is_a?(String)
+        mx = (Input.mouse_x rescue 0).to_i
+        my = (Input.mouse_y rescue 0).to_i
+        args[0].replace([mx, my].pack("l2"))
+      end
+      1
+    when "FindWindow", "FindWindowEx"
+      1
+    when "GetCommandLine"
+      ""
+    when "XInputGetState"
+      1167
+    when "GetKeyboardLayout"
+      0x0409
+    when "get_mouse_wheel"
+      0
     else
       @export == "P" ? "" : 0
     end
@@ -58,7 +165,6 @@ class Win32API
   alias Call call
 end
 
-# Обновление текстуры освещения ровно 1 раз перед отрисовкой кадра
 module Graphics
   class << self
     unless method_defined?(:lona_orig_update)
@@ -71,7 +177,6 @@ module Graphics
   end
 end
 
-# Очистка C++ кэша при освобождении Bitmap
 class Bitmap
   unless method_defined?(:lona_orig_dispose)
     alias lona_orig_dispose dispose
