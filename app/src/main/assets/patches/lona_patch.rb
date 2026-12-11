@@ -34,10 +34,10 @@ module LonaOrigInput
         vks.each { |vk| buf[vk] = 0x80 }
       end
     end
-    if (Input.pressex?(226) rescue false) || (Input.pressex?(230) rescue false)
-      buf[0x12] = 0x80; buf[0xA4] = 0x80 # ALT
+    if (Input.pressex?(0xA4) rescue false) || (Input.pressex?(0xA5) rescue false) || (ORIG_PRESS.call(:ALT) rescue false)
+      buf[0x12] = 0x80; buf[0xA4] = 0x80 # ALT (поворот на месте)
     end
-    if (Input.pressex?(224) rescue false) || (Input.pressex?(228) rescue false)
+    if (Input.pressex?(0xA2) rescue false) || (Input.pressex?(0xA3) rescue false) || (ORIG_PRESS.call(:CTRL) rescue false)
       buf[0x11] = 0x80; buf[0xA2] = 0x80 # CTRL (SKIP)
     end
   end
@@ -464,6 +464,8 @@ class Bitmap
         align = args[5] || 0
       end
 
+      str = str.dup.force_encoding("UTF-8")
+      str = str.encode("UTF-8", "UTF-8", invalid: :replace, undef: :replace) unless str.valid_encoding?
       return lona_arrow_orig_draw_text(*args) unless str.match?(ARROW_RE)
 
       orig_font = self.font.name
