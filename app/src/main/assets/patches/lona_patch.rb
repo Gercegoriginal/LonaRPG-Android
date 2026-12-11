@@ -186,3 +186,54 @@ class Bitmap
     end
   end
 end
+
+# Замена рекурсивного JSON.next_token на цикл (фикс SystemStackError на Android)
+module LonaJsonPatch
+  def next_token(debug = 0)
+    loop do
+      return self::TOKEN_NONE if @index >= @length
+      char = @json[@index, 1]
+      return self::TOKEN_NONE if char.nil?
+      @index += 1
+      case char
+      when '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.'
+        return self::TOKEN_NUMBER
+      when '{' then return self::TOKEN_CURLY_OPEN
+      when '}' then return self::TOKEN_CURLY_CLOSED
+      when '"' then return self::TOKEN_STRING
+      when ',' then return self::TOKEN_COMMA
+      when '[' then return self::TOKEN_SQUARED_OPEN
+      when ']' then return self::TOKEN_SQUARED_CLOSED
+      when ':' then return self::TOKEN_COLON
+      when ' ', "\n", "\r", "\t", "\uFEFF"
+        next
+      when '/'
+        if @json[@index, 1] == '/'
+          while @index < @length && @json[@index, 1] != "\n"
+            @index += 1
+          end
+          next
+        end
+      end
+      @index -= 1
+      if @json[@index, 5] == "false"
+        @index += 5
+        return self::TOKEN_FALSE
+      elsif @json[@index, 4] == "true"
+        @index += 4
+        return self::TOKEN_TRUE
+      elsif @json[@index, 4] == "null"
+        @index += 4
+        return self::TOKEN_NULL
+      end
+      return self::TOKEN_NONE
+    end
+  end
+end
+
+TracePoint.new(:end) do |tp|
+  if tp.self.name == "JSON" && tp.self.respond_to?(:next_token)
+    tp.self.singleton_class.prepend(LonaJsonPatch)
+    tp.disable
+  end
+end.enable
