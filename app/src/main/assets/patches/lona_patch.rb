@@ -329,3 +329,33 @@ class IO
     end
   end
 end
+
+# Приведение любых значений (объект/nil) к true/false в сеттерах RGSS3 (фикс Expected bool в mkxp-z)
+[
+  [Sprite,   [:visible=, :mirror=]],
+  [Window,   [:visible=, :active=, :pause=, :arrows_visible=]],
+  [Plane,    [:visible=]],
+  [Viewport, [:visible=]],
+  [Tilemap,  [:visible=]],
+  [Font,     [:bold=, :italic=, :outline=, :shadow=]]
+].each do |klass, methods|
+  methods.each do |m|
+    next unless klass.method_defined?(m)
+    orig = :"lona_bool_#{m.to_s.delete('=')}"
+    next if klass.method_defined?(orig)
+    klass.class_eval do
+      alias_method orig, m
+      define_method(m) { |v| send(orig, !!v) }
+    end
+  end
+end
+
+[:default_bold=, :default_italic=, :default_outline=, :default_shadow=].each do |m|
+  next unless Font.respond_to?(m)
+  orig = :"lona_bool_#{m.to_s.delete('=')}"
+  next if Font.respond_to?(orig)
+  Font.singleton_class.class_eval do
+    alias_method orig, m
+    define_method(m) { |v| send(orig, !!v) }
+  end
+end
