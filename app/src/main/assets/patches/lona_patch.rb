@@ -580,6 +580,7 @@ end
 
   if !@lona_tp_mod_done && cname == "Mod" && cls.method_defined?(:load_scripts)
     @lona_tp_mod_done = true
+    next unless cls.instance_of?(Class) && !cls.frozen?
     cls.class_eval do
       unless method_defined?(:lona_safe_orig_load_scripts)
         alias lona_safe_orig_load_scripts load_scripts
@@ -597,6 +598,7 @@ end
 
   if !@lona_tp_opt_done && cname == "Scene_TitleOption" && cls.method_defined?(:buildOptions)
     @lona_tp_opt_done = true
+    next unless cls.instance_of?(Class) && !cls.frozen?
     cls.class_eval do
       unless method_defined?(:lona_tr_orig_buildOptions)
         alias lona_tr_orig_buildOptions buildOptions
@@ -608,5 +610,7 @@ end
   end
 
   @lona_hook_tp.disable if @lona_tp_mod_done && @lona_tp_opt_done
+rescue FrozenError
+  nil
 end
 @lona_hook_tp.enable
