@@ -413,3 +413,86 @@ class Font
     end
   end
 end
+
+# 1. Реальный счётчик FPS для оверлея MainActivity
+module LonaFpsMeter
+  RUNTIME_DIR = File.dirname(__FILE__)
+  @frames = 0
+  @last_t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def self.tick
+    @frames += 1
+    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    dt = now - @last_t
+    if dt >= 0.75
+      fps = (@frames / dt).round
+      @frames = 0
+      @last_t = now
+      begin
+        File.write(File.join(RUNTIME_DIR, "bs_fps.txt"), fps.to_s)
+      rescue
+      end
+    end
+  end
+end
+
+class << Graphics
+  unless method_defined?(:lona_fps_orig_update)
+    alias lona_fps_orig_update update
+    def update
+      lona_fps_orig_update
+      LonaFpsMeter.tick
+    end
+  end
+end
+
+# 2. Посимвольный рендер стрелок через VL Gothic (фикс квадратиков □ в подсказках)
+class Bitmap
+  ARROW_RE = /([↑↓←→▲▼◀▶⇧⇩⇦⇨]+)/
+
+  unless method_defined?(:lona_arrow_orig_draw_text)
+    alias lona_arrow_orig_draw_text draw_text
+    def draw_text(*args)
+      if args[0].is_a?(Rect)
+        r = args[0]
+        x, y, w, h = r.x, r.y, r.width, r.height
+        str = args[1].to_s
+        align = args[2] || 0
+      else
+        x, y, w, h = args[0], args[1], args[2], args[3]
+        str = args[4].to_s
+        align = args[5] || 0
+      end
+
+      return lona_arrow_orig_draw_text(*args) unless str.match?(ARROW_RE)
+
+      orig_font = self.font.name
+      begin
+        unless str.match?(/[а-яА-ЯёЁ]/)
+          self.font.name = "VL Gothic"
+          return lona_arrow_orig_draw_text(x, y, w, h, str, align)
+        end
+
+        parts = str.split(ARROW_RE).reject(&:empty?)
+        widths = parts.map do |part|
+          self.font.name = part.match?(ARROW_RE) ? "VL Gothic" : orig_font
+          text_size(part).width
+        end
+        total_w = widths.sum
+        cur_x = case align
+                when 1 then x + (w - total_w) / 2
+                when 2 then x + (w - total_w)
+                else x
+                end
+        parts.each_with_index do |part, idx|
+          self.font.name = part.match?(ARROW_RE) ? "VL Gothic" : orig_font
+          cw = widths[idx]
+          lona_arrow_orig_draw_text(cur_x, y, cw + 8, h, part, 0)
+          cur_x += cw
+        end
+      ensure
+        self.font.name = orig_font
+      end
+    end
+  end
+end

@@ -78,14 +78,14 @@ public final class BsPrefs
         JSONObject o = read(ctx);
         if (o.has("control_mode")) {
             int m = o.optInt("control_mode", CONTROL_STICK);
-            return (m >= 0 && m <= 2) ? m : CONTROL_STICK;
+            return (m == CONTROL_DPAD || m == CONTROL_STICK) ? m : CONTROL_STICK;
         }
         return o.optBoolean("stick_mode", true) ? CONTROL_STICK : CONTROL_DPAD;
     }
 
     public static void setControlMode(Context ctx, int mode)
     {
-        int m = (mode >= 0 && mode <= 2) ? mode : CONTROL_STICK;
+        int m = (mode == CONTROL_DPAD || mode == CONTROL_STICK) ? mode : CONTROL_STICK;
         JSONObject o = read(ctx);
         try {
             o.put("control_mode", m);

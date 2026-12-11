@@ -420,11 +420,11 @@ public class MainActivity extends SDLActivity
     {
         sShowFps = com.hatkid.mkxpz.ui.BsPrefs.isShowFps(this);
         mFpsView = new android.widget.TextView(this);
-        mFpsView.setTextColor(0xFFF3E9EB);
+        mFpsView.setTextColor(0xFFE5B869);
         mFpsView.setTextSize(11);
         android.graphics.drawable.GradientDrawable fpsBg = new android.graphics.drawable.GradientDrawable();
-        fpsBg.setColor(0xCC1A1013);
-        fpsBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0xFF4A2029);
+        fpsBg.setColor(0xC8140D10);
+        fpsBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x88D4A359);
         fpsBg.setCornerRadius(Ui.dp(this, 10));
         mFpsView.setBackground(fpsBg);
         mFpsView.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3));
@@ -432,35 +432,33 @@ public class MainActivity extends SDLActivity
         mFpsView.setVisibility(sShowFps ? android.view.View.VISIBLE : android.view.View.GONE);
         RelativeLayout.LayoutParams flp = new RelativeLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        flp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        flp.setMargins(0, Ui.dp(this, 4), Ui.dp(this, 4), 0);
-        mLayout.addView(mFpsView, flp);
-        startFpsWatcher();
-
-        // Small translucent hamburger button (top-left)
+        // Translucent dark-gold menu button (top-right)
         mMenuButton = new ImageButton(this);
         mMenuButton.setImageResource(R.drawable.ic_menu);
         android.graphics.drawable.GradientDrawable mbBg = new android.graphics.drawable.GradientDrawable();
         mbBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        mbBg.setColor(0xE6C22942);
-        mbBg.setStroke(Ui.dp(this, 1), 0xFFFAF2F3);
+        mbBg.setColor(0xC8140D10);
+        mbBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0xBBD4A359);
         mMenuButton.setBackground(mbBg);
-        mMenuButton.setColorFilter(0xFFFAF2F3, android.graphics.PorterDuff.Mode.SRC_IN);
-        mMenuButton.setAlpha(0.82f);
+        mMenuButton.setColorFilter(0xFFE5B869, android.graphics.PorterDuff.Mode.SRC_IN);
+        mMenuButton.setAlpha(0.55f);
         int p = Ui.dp(this, 8);
         mMenuButton.setPadding(p, p, p, p);
         mMenuButton.setContentDescription(getString(R.string.menu));
         mMenuButton.setId(android.view.View.generateViewId());
         mMenuButton.setOnClickListener(v -> { if (!mDrawer.isOpen()) rebuildDrawer(); mDrawer.toggle(); });
-        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
-        // Top center: the corners are used by the gamepad L/R buttons
+        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
         lp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        lp.rightMargin = Math.round(10 * getResources().getDisplayMetrics().density);
-        mMenuButton.setAlpha(0.45f);
-        lp.setMargins(0, Ui.dp(this, 6), 0, 0);
+        lp.setMargins(0, Ui.dp(this, 8), Ui.dp(this, 10), 0);
         mLayout.addView(mMenuButton, lp);
+
+        // FPS badge placed to the left of the menu button
+        flp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        flp.addRule(RelativeLayout.LEFT_OF, mMenuButton.getId());
+        flp.setMargins(0, Ui.dp(this, 14), Ui.dp(this, 8), 0);
+        mLayout.addView(mFpsView, flp);
+        startFpsWatcher();
 
         mDrawer = new SideDrawer(this);
         mLayout.addView(mDrawer, new RelativeLayout.LayoutParams(
@@ -525,8 +523,8 @@ public class MainActivity extends SDLActivity
         if (mTouch != null) {
             int cm = mTouch.getControlMode();
             String cmLabel = en
-                ? (cm == 2 ? "Author" : cm == 1 ? "Stick" : "D-Pad")
-                : (cm == 2 ? "Авторский" : cm == 1 ? "Стик" : "Крестовина");
+                ? (cm == 1 ? "Stick" : "D-Pad")
+                : (cm == 1 ? "Стик" : "Крестовина");
             mDrawer.addToggleItem(R.drawable.ic_gamepad,
                 en ? "Control Type" : "Тип управления",
                 cmLabel,
@@ -600,10 +598,10 @@ public class MainActivity extends SDLActivity
         mDrawer.addItem(R.drawable.ic_info, en ? "About Port" : "О порте / Telegram", () -> {
             com.hatkid.mkxpz.ui.BsDialogs.showConfirm(
                 this,
-                "Red Hood's Woods — Android Port",
+                "LonaRPG — Android Port",
                 en
-                    ? "Developed by Gerceg (admin of Telegram channel «Геймпад в кармане»)\n\nEngine base: mkxp-z\n• 3 control modes including Author Touch\n• Live 16:10 / 4:3 screen switch\n• RU / EN switcher & save export"
-                    : "Разработал Gerceg (админ телеграм-канала «Геймпад в кармане»)\n\nОснова: движок mkxp-z\n• 3 режима управления, включая Авторский тач\n• Переключение 16:10 и 4:3 на лету\n• Переключение RU / EN и экспорт сохранений",
+                    ? "Developed by Gerceg (admin of Telegram channel «Геймпад в кармане»)\n\nEngine base: mkxp-z\n• 2 control modes (Stick & D-Pad)\n• Live 16:10 / 4:3 screen switch\n• RU / EN switcher & save export"
+                    : "Разработал Gerceg (админ телеграм-канала «Геймпад в кармане»)\n\nОснова: движок mkxp-z\n• 2 режима управления (Стик и Крестовина)\n• Переключение 16:10 и 4:3 на лету\n• Переключение RU / EN и экспорт сохранений",
                 en ? "Close" : "Закрыть",
                 "Telegram",
                 () -> {

@@ -23,15 +23,15 @@ import android.widget.TextView;
  */
 public class SideDrawer extends FrameLayout
 {
-    private static final int COLOR_BG       = 0xFF1A1013;
-    private static final int COLOR_HEADER   = 0xFF0E090A;
-    private static final int COLOR_TONAL    = 0xFF2B161B;
-    private static final int COLOR_TEXT     = 0xFFF3E9EB;
-    private static final int COLOR_MILK     = 0xFFC22942;
-    private static final int COLOR_ON_MILK  = 0xFFFAF2F3;
-    private static final int COLOR_SUBTITLE = 0xFFA88E93;
-    private static final int COLOR_DIVIDER  = 0x33C22942;
-    private static final int COLOR_BORDER   = 0xFF4A2029;
+    private static final int COLOR_BG       = 0xF5140D10;
+    private static final int COLOR_HEADER   = 0xFF0C080A;
+    private static final int COLOR_TONAL    = 0xCC21171C;
+    private static final int COLOR_TEXT     = 0xFFE8DED2;
+    private static final int COLOR_MILK     = 0xCC7A1822;
+    private static final int COLOR_ON_MILK  = 0xFFFFF5E6;
+    private static final int COLOR_SUBTITLE = 0xFFA89888;
+    private static final int COLOR_DIVIDER  = 0x44D4A359;
+    private static final int COLOR_BORDER   = 0x88D4A359;
 
     private final View scrim;
     private final LinearLayout panel;
@@ -79,7 +79,7 @@ public class SideDrawer extends FrameLayout
 
         View handle = new View(ctx);
         GradientDrawable handleBg = new GradientDrawable();
-        handleBg.setColor(0x66C22942);
+        handleBg.setColor(0x88D4A359);
         handleBg.setCornerRadius(Ui.dp(ctx, 2));
         handle.setBackground(handleBg);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(ctx, 42), Ui.dp(ctx, 4));
@@ -105,7 +105,7 @@ public class SideDrawer extends FrameLayout
         bg.setColor(0x00000000);
         bg.setCornerRadius(Ui.dp(ctx, 12));
         if (Build.VERSION.SDK_INT >= 21)
-            return new RippleDrawable(ColorStateList.valueOf(0x33C22942), bg, null);
+            return new RippleDrawable(ColorStateList.valueOf(0x44D4A359), bg, null);
         return bg;
     }
 

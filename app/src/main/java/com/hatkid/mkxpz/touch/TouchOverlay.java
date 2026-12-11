@@ -130,13 +130,14 @@ public class TouchOverlay extends FrameLayout
 
     public int getControlMode() { return controlMode; }
     public void setControlMode(int mode) {
+        if (mode != com.hatkid.mkxpz.ui.BsPrefs.CONTROL_DPAD && mode != com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK) mode = com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK;
         releaseAll();
         controlMode = (mode >= 0 && mode <= 2) ? mode : com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK;
         stickDx = 0f; stickDy = 0f; stickActive = false;
         com.hatkid.mkxpz.ui.BsPrefs.setControlMode(ctx, controlMode);
         invalidate();
     }
-    public void cycleControlMode() { setControlMode((controlMode + 1) % 3); }
+    public void cycleControlMode() { setControlMode((controlMode + 1) % 2); }
     public boolean isStickMode() { return controlMode == com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK; }
     public void setStickMode(boolean on) { setControlMode(on ? com.hatkid.mkxpz.ui.BsPrefs.CONTROL_STICK : com.hatkid.mkxpz.ui.BsPrefs.CONTROL_DPAD); }
     private Bitmap loadAssetBmp(String name) {
