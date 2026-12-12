@@ -978,6 +978,44 @@ Kernel.prepend(LonaSleepPrepend) if defined?(Kernel)
 # 2) Хук через rgss_main (когда все скрипты загружены)
 module LonaRgssMainPrepend
   def rgss_main(&block)
+    # LONA_TITLE_HALLOWEEN_FIX_V2
+    begin
+      fill_maps = proc do
+        if defined?($data_tag_maps) && $data_tag_maps.is_a?(Hash)
+          fb = $data_tag_maps["TitleMarket"] ||
+               $data_tag_maps.find { |k, v| k.to_s.start_with?("Title") && v.is_a?(Array) && !v.empty? }&.last ||
+               $data_tag_maps.values.find { |v| v.is_a?(Array) && !v.empty? }
+          if fb
+            %w[TitleHalloween TitleMarketDed Title666 TitleHiveBattle].each do |tag|
+              $data_tag_maps[tag] = fb if !$data_tag_maps[tag].is_a?(Array) || $data_tag_maps[tag].empty?
+            end
+          end
+        end
+      end
+
+      if defined?(Scene_Base) && !Scene_Base.method_defined?(:lona_orig_main_titlefix)
+        Scene_Base.class_eval do
+          alias_method :lona_orig_main_titlefix, :main
+          define_method(:main) do
+            fill_maps.call
+            lona_orig_main_titlefix
+          end
+        end
+      end
+
+      if defined?(DataManager) && DataManager.respond_to?(:setup_roleplay_new_game) && !DataManager.respond_to?(:lona_orig_setup_rp)
+        DataManager.singleton_class.class_eval do
+          alias_method :lona_orig_setup_rp, :setup_roleplay_new_game
+          define_method(:setup_roleplay_new_game) do |*args|
+            res = lona_orig_setup_rp(*args)
+            fill_maps.call
+            res
+          end
+        end
+      end
+    rescue Exception
+      nil
+    end
     LonaSafeHooks.tick
     super(&block)
   end
@@ -996,27 +1034,3 @@ Graphics.singleton_class.prepend(LonaGraphicsPrepend) if defined?(Graphics) && G
 LonaSafeHooks.tick
 
 
-# LONA_TITLE_HALLOWEEN_FIX: фикс модов под новые версии (например RolePlayS 0.10.8.35 на базе 0.10.8.05),
-# где $data_tag_maps["TitleHalloween"] отсутствует и вызывает NoMethodError: sample for nil
-module LonaTitleMapFallback
-  def start
-    if defined?($data_tag_maps) && $data_tag_maps.is_a?(Hash)
-      fallback = $data_tag_maps["TitleMarket"] ||
-                 $data_tag_maps.find { |k, v| k.to_s.start_with?("Title") && v.is_a?(Array) && !v.empty? }&.last
-      if fallback
-        %w[TitleHalloween TitleMarketDed Title666 TitleHiveBattle].each do |tag|
-          $data_tag_maps[tag] = fallback if !$data_tag_maps[tag].is_a?(Array) || $data_tag_maps[tag].empty?
-        end
-      end
-    end
-    super
-  end
-end
-
-begin
-  if defined?(Scene_MapTitle) && !Scene_MapTitle.ancestors.include?(LonaTitleMapFallback)
-    Scene_MapTitle.prepend(LonaTitleMapFallback)
-  end
-rescue Exception
-  nil
-end
