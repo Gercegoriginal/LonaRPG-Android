@@ -150,12 +150,12 @@ public final class BsPrefs
     public static int getButtonOpacity(Context ctx)
     {
         int v = read(ctx).optInt("btn_opacity", 70);
-        return Math.max(15, Math.min(100, v));
+        return Math.max(10, Math.min(100, v));
     }
 
     public static void setButtonOpacity(Context ctx, int pct)
     {
-        int v = Math.max(15, Math.min(100, pct));
+        int v = Math.max(10, Math.min(100, pct));
         JSONObject o = read(ctx);
         try { o.put("btn_opacity", v); } catch (Exception ignored) {}
         write(ctx, o);

@@ -564,7 +564,7 @@ public class MainActivity extends SDLActivity
             en ? "Button Opacity" : "Прозрачность кнопок",
             curOp + "%",
             true, () -> {
-                int[] steps = {25, 45, 65, 85, 100};
+                int[] steps = {10, 25, 45, 65, 85, 100};
                 int next = steps[0];
                 for (int s : steps) {
                     if (s > curOp) { next = s; break; }

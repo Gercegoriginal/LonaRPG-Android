@@ -59,6 +59,45 @@ public class TouchOverlay extends FrameLayout
     private TouchControl selected;
     private LinearLayout toolbar;
     private SeekBar sizeBar;
+    private static final int KEYCODE_SKILL_FOLDER = -101;
+    private boolean skillFolderOpen = false;
+    private final TouchControl folderToggle = new TouchControl(TouchControl.BUTTON, KEYCODE_SKILL_FOLDER, "", 0.07f, 0.56f, 44);
+    private final TouchControl[] folderItems = new TouchControl[] {
+        new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_F, "F", 0.15f, 0.56f, 44),
+        new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_E, "E", 0.23f, 0.56f, 44),
+        new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_R, "R", 0.31f, 0.56f, 44),
+        new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_SPACE, "SP", 0.39f, 0.56f, 44)
+    };
+
+    private void syncSkillFolderPositions()
+    {
+        float wx = 0.07f, wy = 0.43f;
+        int wSize = 44;
+        for (TouchControl c : layout.controls) {
+            if (c.key == KeyEvent.KEYCODE_W) {
+                wx = c.x;
+                wy = c.y;
+                wSize = c.size;
+                break;
+            }
+        }
+        int vw = Math.max(1, getWidth());
+        int vh = Math.max(1, getHeight());
+        float btnPx = Ui.dp(ctx, wSize) * globalScale;
+        float stepY = (btnPx * 1.22f) / vh;
+        float stepX = (btnPx * 1.22f) / vw;
+        float fy = Math.min(0.60f, wy + Math.max(0.12f, stepY));
+
+        folderToggle.x = wx;
+        folderToggle.y = fy;
+        folderToggle.size = wSize;
+        for (int i = 0; i < folderItems.length; i++) {
+            folderItems[i].x = wx + stepX * (i + 1) + (Ui.dp(ctx, 6) / vw);
+            folderItems[i].y = fy;
+            folderItems[i].size = wSize;
+        }
+    }
+
     private SeekBar alphaBar;
     private TextView selLabel;
 
@@ -200,6 +239,27 @@ public class TouchOverlay extends FrameLayout
                 bestD = d;
             }
         }
+        if (!editing) {
+            syncSkillFolderPositions();
+            float fr = radius(folderToggle) * 1.18f;
+            float fdx = x - px(folderToggle), fdy = y - py(folderToggle);
+            float fd = fdx * fdx + fdy * fdy;
+            if (fd <= fr * fr && fd < bestD) {
+                best = folderToggle;
+                bestD = fd;
+            }
+            if (skillFolderOpen) {
+                for (TouchControl fc : folderItems) {
+                    float r = radius(fc) * 1.15f;
+                    float dx = x - px(fc), dy = y - py(fc);
+                    float d = dx * dx + dy * dy;
+                    if (d <= r * r && d < bestD) {
+                        best = fc;
+                        bestD = d;
+                    }
+                }
+            }
+        }
         return best;
     }
 
@@ -219,6 +279,29 @@ public class TouchOverlay extends FrameLayout
         }
         for (TouchControl c : layout.controls)
             drawControl(canvas, c);
+        if (!editing) {
+            syncSkillFolderPositions();
+            if (skillFolderOpen) {
+                float r0 = radius(folderItems[0]);
+                float pad = Ui.dp(ctx, 7);
+                float left = px(folderItems[0]) - r0 - pad;
+                float right = px(folderItems[folderItems.length - 1]) + r0 + pad;
+                float top = py(folderItems[0]) - r0 - pad;
+                float bottom = py(folderItems[0]) + r0 + pad;
+                int pAlpha = (int) (255 * Math.min(1f, globalOpacity));
+                fill.setColor(0xFF140D10);
+                fill.setAlpha(Math.max(14, (int) (pAlpha * 0.82f)));
+                rect.set(left, top, right, bottom);
+                canvas.drawRoundRect(rect, r0 + pad, r0 + pad, fill);
+                stroke.setColor(0xFFD4A359);
+                stroke.setStrokeWidth(Ui.dp(ctx, 1.2f));
+                stroke.setAlpha(Math.min(255, (int) (pAlpha * 1.35f)));
+                canvas.drawRoundRect(rect, r0 + pad, r0 + pad, stroke);
+                for (TouchControl fc : folderItems)
+                    drawControl(canvas, fc);
+            }
+            drawControl(canvas, folderToggle);
+        }
         if (layout.mouseMode && !editing) {
             textP.setTextSize(Ui.dp(ctx, 11));
             textP.setColor(0x99FFFFFF);
@@ -242,12 +325,12 @@ public class TouchOverlay extends FrameLayout
                         new int[]{0xCC1E1216, 0xDD110A0D, 0xEE090507},
                         new float[]{0f, 0.72f, 1f},
                         android.graphics.Shader.TileMode.CLAMP));
-                fill.setAlpha(Math.max(60, (int) (alpha * 0.9f)));
+                fill.setAlpha(Math.max(12, (int) (alpha * 0.85f)));
                 cv.drawCircle(cx, cy, baseR, fill);
                 fill.setShader(null);
 
                 stroke.setColor(isSel ? 0xFFF5C542 : 0xBBD4A359);
-                stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 35));
+                stroke.setAlpha(isSel ? 255 : Math.min(255, (int) (alpha * 1.30f)));
                 stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.5f : 1.5f));
                 cv.drawCircle(cx, cy, baseR, stroke);
 
@@ -264,12 +347,12 @@ public class TouchOverlay extends FrameLayout
                                     : new int[]{0xFFB83244, 0xFF6E1420, 0xFF2E080E},
                         new float[]{0f, 0.6f, 1f},
                         android.graphics.Shader.TileMode.CLAMP));
-                fill.setAlpha(Math.min(255, Math.max(130, alpha + (stickActive ? 80 : 35))));
+                fill.setAlpha(Math.min(255, Math.max(18, (int) (alpha * (stickActive ? 1.65f : 1.25f)))));
                 cv.drawCircle(kx, ky, knobR, fill);
                 fill.setShader(null);
 
                 stroke.setColor(stickActive ? 0xFFF5C542 : 0xFFD4A359);
-                stroke.setAlpha(Math.min(255, alpha + 70));
+                stroke.setAlpha(Math.min(255, (int) (alpha * 1.50f)));
                 stroke.setStrokeWidth(Ui.dp(ctx, 1.5f));
                 cv.drawCircle(kx, ky, knobR, stroke);
                 return;
@@ -292,13 +375,13 @@ public class TouchOverlay extends FrameLayout
                 cx - r * 0.28f, cy - r * 0.30f, r * 1.25f,
                 colors, new float[]{0f, 0.62f, 1f},
                 android.graphics.Shader.TileMode.CLAMP));
-        fill.setAlpha(on ? Math.min(255, alpha + 55) : alpha);
+        fill.setAlpha(on ? Math.min(255, (int) (alpha * 1.55f) + 20) : alpha);
         cv.drawCircle(cx, cy, r, fill);
         fill.setShader(null);
 
         // Внешняя бронзово-золотая окантовка
         stroke.setColor(isSel ? 0xFFF5C542 : (on ? 0xFFF5D07A : 0xFFD4A359));
-        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 55));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, (int) (alpha * 1.35f)));
         stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.8f : (on ? 2.0f : 1.5f)));
         cv.drawCircle(cx, cy, r, stroke);
 
@@ -308,7 +391,7 @@ public class TouchOverlay extends FrameLayout
         cv.drawCircle(cx, cy, r * 0.86f, stroke);
 
         int fgColor = on ? 0xFFFFF8E8 : 0xFFF0DFC8;
-        int fgAlpha = Math.min(255, alpha + 90);
+        int fgAlpha = Math.min(255, (int) (alpha * 1.75f));
         boolean hasIcon = !TouchControl.MOUSE.equals(c.type)
                 && drawButtonIcon(cv, c.key, cx, cy - r * 0.08f, r, fgColor, fgAlpha);
 
@@ -316,7 +399,7 @@ public class TouchOverlay extends FrameLayout
             String sub = keySubLabel(c.key, c.label);
             textP.setTextSize(r * 0.26f);
             textP.setColor(on ? 0xFFFFE6A3 : 0xFFD4A359);
-            textP.setAlpha(Math.min(255, alpha + 75));
+            textP.setAlpha(Math.min(255, (int) (alpha * 1.60f)));
             cv.drawText(sub, cx, cy + r * 0.68f, textP);
             if (c.toggle) {
                 textP.setTextSize(r * 0.22f);
@@ -510,6 +593,85 @@ public class TouchOverlay extends FrameLayout
                 cv.drawCircle(cx, cy, s * 0.22f, iconP);
                 return true;
             }
+            case KEYCODE_SKILL_FOLDER: {
+                // Папка навыков (4 точки в сетке / крестик когда открыта)
+                if (skillFolderOpen) {
+                    float d = s * 0.62f;
+                    iconP.setStyle(Paint.Style.STROKE);
+                    iconP.setStrokeWidth(sw * 1.2f);
+                    cv.drawLine(cx - d, cy - d, cx + d, cy + d, iconP);
+                    cv.drawLine(cx + d, cy - d, cx - d, cy + d, iconP);
+                } else {
+                    // Стилизованная папка + 2 точки
+                    iconP.setStyle(Paint.Style.STROKE);
+                    iconP.setStrokeWidth(sw * 1.0f);
+                    iconPath.moveTo(cx - s * 0.85f, cy - s * 0.55f);
+                    iconPath.lineTo(cx - s * 0.20f, cy - s * 0.55f);
+                    iconPath.lineTo(cx + s * 0.05f, cy - s * 0.25f);
+                    iconPath.lineTo(cx + s * 0.85f, cy - s * 0.25f);
+                    iconPath.lineTo(cx + s * 0.85f, cy + s * 0.65f);
+                    iconPath.lineTo(cx - s * 0.85f, cy + s * 0.65f);
+                    iconPath.close();
+                    cv.drawPath(iconPath, iconP);
+                    iconP.setStyle(Paint.Style.FILL);
+                    cv.drawCircle(cx - s * 0.28f, cy + s * 0.22f, s * 0.13f, iconP);
+                    cv.drawCircle(cx + s * 0.28f, cy + s * 0.22f, s * 0.13f, iconP);
+                }
+                return true;
+            }
+            case KeyEvent.KEYCODE_F: {
+                // Пламя / Боевой приём (слот F)
+                iconPath.moveTo(cx, cy - s * 0.95f);
+                iconPath.quadTo(cx + s * 0.85f, cy - s * 0.15f, cx + s * 0.55f, cy + s * 0.65f);
+                iconPath.quadTo(cx, cy + s * 1.05f, cx - s * 0.55f, cy + s * 0.65f);
+                iconPath.quadTo(cx - s * 0.85f, cy - s * 0.15f, cx, cy - s * 0.95f);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.05f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy + s * 0.25f, s * 0.24f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_E: {
+                // Око / Особый навык (слот E)
+                iconPath.moveTo(cx - s * 0.95f, cy);
+                iconPath.quadTo(cx, cy - s * 0.85f, cx + s * 0.95f, cy);
+                iconPath.quadTo(cx, cy + s * 0.85f, cx - s * 0.95f, cy);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.05f);
+                cv.drawPath(iconPath, iconP);
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy, s * 0.28f, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_R: {
+                // Круговая стрелка / Восстановление (слот R)
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.1f);
+                rect.set(cx - s * 0.72f, cy - s * 0.72f, cx + s * 0.72f, cy + s * 0.72f);
+                cv.drawArc(rect, -60f, 290f, false, iconP);
+                iconPath.moveTo(cx + s * 0.50f, cy - s * 0.92f);
+                iconPath.lineTo(cx + s * 0.86f, cy - s * 0.42f);
+                iconPath.lineTo(cx + s * 0.26f, cy - s * 0.38f);
+                iconPath.close();
+                iconP.setStyle(Paint.Style.FILL);
+                cv.drawPath(iconPath, iconP);
+                return true;
+            }
+            case KeyEvent.KEYCODE_SPACE: {
+                // Рывок / Пробел (слот SP — крыло / двойной шеврон вверх)
+                iconP.setStyle(Paint.Style.STROKE);
+                iconP.setStrokeWidth(sw * 1.15f);
+                iconPath.moveTo(cx - s * 0.72f, cy + s * 0.15f);
+                iconPath.lineTo(cx, cy - s * 0.65f);
+                iconPath.lineTo(cx + s * 0.72f, cy + s * 0.15f);
+                iconPath.moveTo(cx - s * 0.55f, cy + s * 0.62f);
+                iconPath.lineTo(cx + s * 0.55f, cy + s * 0.62f);
+                cv.drawPath(iconPath, iconP);
+                return true;
+            }
             default:
                 return false;
         }
@@ -535,12 +697,12 @@ public class TouchOverlay extends FrameLayout
 
         // Внешняя тёмная подложка-диск с золотой каймой
         fill.setColor(0xFF140D10);
-        fill.setAlpha(Math.max(45, (int) (alpha * 0.72f)));
+        fill.setAlpha(Math.max(10, (int) (alpha * 0.72f)));
         cv.drawCircle(cx, cy, r * 1.02f, fill);
 
         stroke.setColor(isSel ? 0xFFF5C542 : 0xFFD4A359);
         stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.4f : 1.4f));
-        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 45));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, (int) (alpha * 1.35f)));
         cv.drawCircle(cx, cy, r * 1.02f, stroke);
 
         stroke.setStrokeWidth(Ui.dp(ctx, 0.9f));
@@ -553,7 +715,7 @@ public class TouchOverlay extends FrameLayout
         float rad  = Ui.dp(ctx, 7);
 
         fill.setColor(0xFF21161A);
-        fill.setAlpha(Math.min(255, alpha + 25));
+        fill.setAlpha(Math.min(255, (int) (alpha * 1.15f)));
         rect.set(cx - armW, cy - armL, cx + armW, cy + armL);
         cv.drawRoundRect(rect, rad, rad, fill);
         rect.set(cx - armL, cy - armW, cx + armL, cy + armW);
@@ -585,7 +747,7 @@ public class TouchOverlay extends FrameLayout
         // Тонкая золотая окантовка лучей креста
         stroke.setColor(0xFFD4A359);
         stroke.setStrokeWidth(Ui.dp(ctx, 1.1f));
-        stroke.setAlpha(Math.min(255, alpha + 30));
+        stroke.setAlpha(Math.min(255, (int) (alpha * 1.25f)));
         rect.set(cx - armW, cy - armL, cx + armW, cy + armL);
         cv.drawRoundRect(rect, rad, rad, stroke);
         rect.set(cx - armL, cy - armW, cx + armL, cy + armW);
@@ -623,7 +785,7 @@ public class TouchOverlay extends FrameLayout
         iconP.setAntiAlias(true);
         iconP.setStyle(Paint.Style.FILL);
         iconP.setColor(on ? 0xFFFFF8E8 : 0xFFE5B869);
-        iconP.setAlpha(Math.min(255, alpha + (on ? 110 : 75)));
+        iconP.setAlpha(Math.min(255, (int) (alpha * (on ? 2.0f : 1.65f))));
         cv.drawPath(iconPath, iconP);
     }
 
@@ -640,7 +802,7 @@ public class TouchOverlay extends FrameLayout
         fill.setShader(null);
 
         stroke.setColor(isSel ? 0xFFF5C542 : (pressed ? 0xFFF5D07A : 0xFFD4A359));
-        stroke.setAlpha(isSel ? 255 : Math.min(255, alpha + 45));
+        stroke.setAlpha(isSel ? 255 : Math.min(255, (int) (alpha * 1.35f)));
         stroke.setStrokeWidth(Ui.dp(ctx, isSel ? 2.4f : 1.4f));
         cv.drawRoundRect(rect, corner, corner, stroke);
 
@@ -1044,6 +1206,11 @@ public class TouchOverlay extends FrameLayout
                 float x = e.getX(idx), y = e.getY(idx);
                 TouchControl c = hit(x, y);
                 if (c != null) {
+                    if (c == folderToggle) {
+                        skillFolderOpen = !skillFolderOpen;
+                        invalidate();
+                        return true;
+                    }
                     press(c, pid, x, y);
                     return true;
                 }
@@ -1083,7 +1250,7 @@ public class TouchOverlay extends FrameLayout
                     } else if (!c.toggle && !TouchControl.MOUSE.equals(c.type)) {
                         // slide from one button to another
                         TouchControl n = hit(x, y);
-                        if (n != null && n != c && TouchControl.BUTTON.equals(n.type) && !n.toggle) {
+                        if (n != null && n != c && n != folderToggle && TouchControl.BUTTON.equals(n.type) && !n.toggle) {
                             release(id);
                             press(n, id, x, y);
                         }

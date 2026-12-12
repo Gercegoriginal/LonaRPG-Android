@@ -572,13 +572,62 @@ end
 
 
 
+
+module LonaPngWriter
+  def self.chunk(type, data)
+    [data.bytesize].pack("N") + type + data + [Zlib.crc32(type + data)].pack("N")
+  end
+
+  def self.export_bitmap(bmp, path)
+    return false unless bmp && !bmp.disposed?
+    dir = File.dirname(path)
+    Dir.mkdir(dir) unless dir.empty? || Dir.exist?(dir)
+    w = bmp.width
+    h = bmp.height
+    return false if w <= 0 || h <= 0
+
+    raw = String.new
+    if bmp.respond_to?(:raw_data)
+      rgba = bmp.raw_data
+      stride = w * 4
+      h.times do |y|
+        raw << "\x00"
+        raw << rgba.byteslice(y * stride, stride)
+      end
+    else
+      h.times do |y|
+        raw << "\x00"
+        row = []
+        w.times do |x|
+          c = bmp.get_pixel(x, y)
+          row << c.red.to_i << c.green.to_i << c.blue.to_i << c.alpha.to_i
+        end
+        raw << row.pack("C*")
+      end
+    end
+
+    ihdr = [w, h, 8, 6, 0, 0, 0].pack("N2C5")
+    idat = Zlib::Deflate.deflate(raw, Zlib::BEST_SPEED)
+    png = "\x89PNG\r\n\x1A\n".b + chunk("IHDR", ihdr) + chunk("IDAT", idat) + chunk("IEND", "")
+    File.open(path, "wb") { |f| f.write(png) }
+    System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+    true
+  rescue Exception
+    false
+  end
+end
+
 module LonaSafeHooks
   @mod_patched = false
   @opt_patched = false
-  @frame_cnt = 0
+  @save_patched = false
+
+  def self.all_done?
+    @mod_patched && @opt_patched && @save_patched
+  end
 
   def self.safe_class?(obj)
-    return false unless obj.is_a?(Class)
+    return false unless obj.is_a?(Class) || obj.is_a?(Module)
     return false if obj.frozen?
     return false if obj == NilClass || obj == TrueClass || obj == FalseClass
     true
@@ -612,8 +661,9 @@ module LonaSafeHooks
 
   def self.try_patch_options
     return if @opt_patched
-    return unless Object.const_defined?(:Scene_TitleOption)
-    opt_cls = Object.const_get(:Scene_TitleOption)
+    target_sym = Object.const_defined?(:Scene_TitleOptions) ? :Scene_TitleOptions : (Object.const_defined?(:Scene_TitleOption) ? :Scene_TitleOption : nil)
+    return unless target_sym
+    opt_cls = Object.const_get(target_sym)
     return unless safe_class?(opt_cls)
     return unless opt_cls.method_defined?(:buildOptions)
     return if opt_cls.method_defined?(:lona_tr_orig_buildOptions)
@@ -629,19 +679,72 @@ module LonaSafeHooks
     nil
   end
 
+  def self.try_patch_saves
+    return if @save_patched
+    return unless Object.const_defined?(:DataManager) && Object.const_defined?(:Cache)
+    dm = Object.const_get(:DataManager)
+    cc = Object.const_get(:Cache)
+    return unless dm.respond_to?(:make_save_screenshot) && cc.respond_to?(:savefile_bitmap)
+
+    unless dm.respond_to?(:lona_orig_make_save_screenshot)
+      dm.singleton_class.class_eval do
+        alias lona_orig_make_save_screenshot make_save_screenshot
+        def make_save_screenshot(index)
+          path = make_filename_screenshot(index)
+          bmp = Graphics.snap_to_bitmap rescue nil
+          ok = false
+          if bmp
+            ok = LonaPngWriter.export_bitmap(bmp, path)
+            bmp.dispose rescue nil
+          end
+          unless ok
+            lona_orig_make_save_screenshot(index) rescue nil
+            System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+          end
+        end
+      end
+    end
+
+    unless cc.respond_to?(:lona_orig_savefile_bitmap)
+      cc.singleton_class.class_eval do
+        alias lona_orig_savefile_bitmap savefile_bitmap
+        def savefile_bitmap(path)
+          begin
+            lona_orig_savefile_bitmap(path)
+          rescue Exception
+            System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+            begin
+              @cache_savefile_bitmap.delete(path) if @cache_savefile_bitmap
+              lona_orig_savefile_bitmap(path)
+            rescue Exception
+              begin
+                Bitmap.new("Graphics/System/SaveNotFound.png")
+              rescue Exception
+                Bitmap.new(1, 1)
+              end
+            end
+          end
+        end
+      end
+    end
+    @save_patched = true
+  rescue StandardError, FrozenError
+    nil
+  end
+
   def self.tick
     try_patch_mod unless @mod_patched
     try_patch_options unless @opt_patched
+    try_patch_saves unless @save_patched
   end
 end
 
-# Лёгкий hook на Graphics.update без TracePoint на каждый eval — без задержек при нажатиях
 if defined?(Graphics) && Graphics.respond_to?(:update) && !Graphics.respond_to?(:lona_orig_update)
   module Graphics
     class << self
       alias lona_orig_update update
       def update(*args, &block)
-        LonaSafeHooks.tick unless LonaSafeHooks.instance_variable_get(:@mod_patched) && LonaSafeHooks.instance_variable_get(:@opt_patched)
+        LonaSafeHooks.tick unless LonaSafeHooks.all_done?
         lona_orig_update(*args, &block)
       end
     end
