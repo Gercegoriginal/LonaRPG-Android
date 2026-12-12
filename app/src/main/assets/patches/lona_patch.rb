@@ -557,7 +557,7 @@ module LonaOptionsTranslator
 
   def self.translate_label(name)
     s = name.to_s
-    is_ru = (defined?($lang) && $lang.to_s.upcase == "RUS")
+    is_ru = ((defined?($lang) && $lang.to_s.upcase == "RUS") || (defined?($LonaINI) && $LonaINI["LonaRPG"]["Language"].to_s.upcase == "RUS") rescue false)
     if is_ru
       return RU_MAP[s] if RU_MAP.key?(s)
       return "Масштаб экрана (Alpha)" if s.include?("menu:system/screen_scale")
@@ -720,8 +720,8 @@ module LonaSafeHooks
 
   def self.try_patch_options
     return if @opt_patched
-    return unless Object.const_defined?(:Scene_TitleOptions)
-    opt_cls = Object.const_get(:Scene_TitleOptions)
+    return unless Object.const_defined?(:OptionMenu)
+    opt_cls = Object.const_get(:OptionMenu)
     return unless safe_class?(opt_cls)
     return unless opt_cls.method_defined?(:buildOptions) || opt_cls.private_method_defined?(:buildOptions)
     opt_cls.prepend(LonaOptionsPrepend) unless opt_cls.ancestors.include?(LonaOptionsPrepend)
