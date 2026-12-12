@@ -151,6 +151,12 @@ public class TouchLayout
         l.controls.add(run);
         l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_ALT_LEFT, "ALT", 0.71f, 0.70f, 48));
         l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_CTRL_LEFT, "SKIP", 0.92f, 0.53f, 48));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_Q, "Q", 0.07f, 0.28f, 44));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_W, "W", 0.07f, 0.43f, 44));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, -101, "", 0.07f, 0.56f, 44));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_A, "A", 0.92f, 0.33f, 46));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_S, "S", 0.82f, 0.43f, 46));
+        l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_D, "D", 0.72f, 0.53f, 44));
         return l;
     }
 

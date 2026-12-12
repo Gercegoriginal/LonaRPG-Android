@@ -315,7 +315,9 @@ public final class LonaModSaveManager {
 
     private static void findModRoots(File dir, List<File> out, int depth) {
         if (depth > 5 || dir == null || !dir.isDirectory()) return;
-        if (new File(dir, "_ModInfo.json").isFile()) { out.add(dir); return; }
+        if (new File(dir, "_ModInfo.json").isFile()
+                || new File(dir, "info.txt").isFile()
+                || new File(dir, "main.rb").isFile()) { out.add(dir); return; }
         File[] children = dir.listFiles();
         if (children == null) return;
         for (File c : children) {
