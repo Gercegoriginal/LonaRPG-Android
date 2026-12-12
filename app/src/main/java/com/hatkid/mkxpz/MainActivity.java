@@ -280,6 +280,7 @@ public class MainActivity extends SDLActivity
             com.hatkid.mkxpz.ui.BsPrefs.syncTouchModeFile(this, com.hatkid.mkxpz.ui.BsPrefs.getControlMode(this));
             com.hatkid.mkxpz.ui.BsPrefs.clearTap(this);
             conf.put("fixedAspectRatio", true);
+            conf.put("solidFonts", true);
             int upMode = com.hatkid.mkxpz.ui.BsPrefs.getUpscaleMode(this);
             conf.put("smoothScaling", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SMOOTH);
             conf.put("integerScalingActive", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_INTEGER);

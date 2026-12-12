@@ -421,7 +421,17 @@ module LonaFpsMeter
   @frames = 0
   @last_t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
+  def self.try_patch_screen
+    return if @screen_patched
+    return unless defined?(Graphics) && Graphics.respond_to?(:fullscreen_mode)
+    Graphics.singleton_class.prepend(LonaScreenPrepend) unless Graphics.singleton_class.ancestors.include?(LonaScreenPrepend)
+    @screen_patched = true
+  rescue StandardError, FrozenError
+    nil
+  end
+
   def self.tick
+    try_patch_screen unless @screen_patched
     @frames += 1
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     dt = now - @last_t
@@ -758,6 +768,56 @@ module LonaDirSortPrepend
   end
 end
 Dir.singleton_class.prepend(LonaDirSortPrepend) if defined?(Dir) && !Dir.singleton_class.ancestors.include?(LonaDirSortPrepend)
+
+
+# Живое управление полным экраном и разрешением из меню настроек LonaRPG
+module LonaScreenPrepend
+  def apply_android_fullscreen(on)
+    if Graphics.respond_to?(:fixed_aspect_ratio=)
+      Graphics.fixed_aspect_ratio = !on
+    end
+  rescue Exception
+    nil
+  end
+
+  def fullscreen_mode(*args)
+    res = super(*args)
+    apply_android_fullscreen(true)
+    res
+  rescue Exception
+    apply_android_fullscreen(true)
+  end
+
+  def windowed_mode(*args)
+    res = super(*args)
+    apply_android_fullscreen(false)
+    res
+  rescue Exception
+    apply_android_fullscreen(false)
+  end
+
+  def load_fullscreen_settings(*args)
+    res = super(*args)
+    on = (defined?($LonaINI) && $LonaINI && $LonaINI["Screen"]["Fullscreen"].to_i == 1)
+    apply_android_fullscreen(on)
+    res
+  rescue Exception
+    nil
+  end
+
+  def toggle_ratio(*args)
+    res = super(*args)
+    # Реально применяем режим масштабирования при смене разрешения в меню
+    r = respond_to?(:fullscreen_ratio) ? fullscreen_ratio.to_i : 0
+    if Graphics.respond_to?(:smooth_scaling=)
+      # 0/1 (640x360) -> чёткие пиксели, 2 (1280x720+) -> сглаженный апскейл
+      Graphics.smooth_scaling = (r >= 2)
+    end
+    res
+  rescue Exception
+    nil
+  end
+end
 
 module LonaSafeHooks
   @mod_patched = false
