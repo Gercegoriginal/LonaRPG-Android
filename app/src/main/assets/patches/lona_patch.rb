@@ -770,10 +770,11 @@ end
 Dir.singleton_class.prepend(LonaDirSortPrepend) if defined?(Dir) && !Dir.singleton_class.ancestors.include?(LonaDirSortPrepend)
 
 
-# Живое управление полным экраном и разрешением из меню настроек LonaRPG
+# Живое управление полным экраном и размером экрана из меню настроек LonaRPG
 module LonaScreenPrepend
   def apply_android_fullscreen(on)
     if Graphics.respond_to?(:fixed_aspect_ratio=)
+      # ON -> во весь экран (без ограничения пропорций), OFF -> с сохранением пропорций
       Graphics.fixed_aspect_ratio = !on
     end
   rescue Exception
@@ -807,11 +808,8 @@ module LonaScreenPrepend
 
   def toggle_ratio(*args)
     res = super(*args)
-    # Реально применяем режим масштабирования при смене разрешения в меню
-    r = respond_to?(:fullscreen_ratio) ? fullscreen_ratio.to_i : 0
     if Graphics.respond_to?(:smooth_scaling=)
-      # 0/1 (640x360) -> чёткие пиксели, 2 (1280x720+) -> сглаженный апскейл
-      Graphics.smooth_scaling = (r >= 2)
+      Graphics.smooth_scaling = false
     end
     res
   rescue Exception
