@@ -107,6 +107,8 @@ public class BsHubActivity extends Activity {
 
         if (needsBundledExtract()) {
             extractBundledAsset();
+        } else if (!sp.getBoolean("asked_launcher_mode", false)) {
+            showFirstRunLauncherPrompt(sp);
         }
     }
 
@@ -952,6 +954,43 @@ public class BsHubActivity extends Activity {
         close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         footer.addView(close);
         ref[0] = createLonaDialog("Сохранения LonaRPG", body, footer);
+    }
+
+    private void showFirstRunLauncherPrompt(SharedPreferences sp) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        TextView msg = new TextView(this);
+        msg.setText("Открывать этот хаб (моды, сохранения, настройки) при каждом запуске, или сразу запускать LonaRPG?\n\nВы всегда сможете изменить это в «Настройках порта» или открыть хаб из меню внутри игры.");
+        msg.setTextColor(0xFFE8DED2);
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        msg.setPadding(dp(4), dp(4), dp(4), dp(8));
+        body.addView(msg);
+
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        TextView keep = makePillButton("Оставить хаб", 0xDD7A1822, 0xFFE5B869);
+        keep.setOnClickListener(v -> {
+            sp.edit().putBoolean("asked_launcher_mode", true).apply();
+            BsPrefs.setDirectLaunch(this, false);
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        footer.addView(keep, pillLp(8));
+
+        TextView direct = makePillButton("Сразу в игру", 0xCC241B20, 0xFFE5B869);
+        direct.setOnClickListener(v -> {
+            sp.edit().putBoolean("asked_launcher_mode", true).apply();
+            BsPrefs.setDirectLaunch(this, true);
+            if (ref[0] != null) ref[0].dismiss();
+            if (isGameReady()) {
+                launchGame();
+                finish();
+            }
+        });
+        footer.addView(direct);
+
+        ref[0] = createLonaDialog("Режим запуска", body, footer);
     }
 
     private void showSettingsDialog() {

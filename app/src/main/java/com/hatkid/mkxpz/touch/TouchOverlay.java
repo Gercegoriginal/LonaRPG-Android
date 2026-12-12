@@ -1425,6 +1425,66 @@ public class TouchOverlay extends FrameLayout
 
     private static float clamp(float v) { return Math.max(0.02f, Math.min(0.98f, v)); }
 
+    private android.app.AlertDialog showStyledTouchDialog(String title, View body, LinearLayout footer)
+    {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(ctx, 16);
+        card.setPadding(p, p, p, p);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(Ui.dp(ctx, 14));
+        bg.setColor(0xF2181116);
+        bg.setStroke(Ui.dp(ctx, 1), 0xFFE5B869);
+        card.setBackground(bg);
+
+        TextView tvTitle = new TextView(ctx);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(0xFFE5B869);
+        tvTitle.setTextSize(17);
+        tvTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.bottomMargin = Ui.dp(ctx, 12);
+        card.addView(tvTitle, tlp);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(ctx);
+        sv.addView(body);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        card.addView(sv, slp);
+
+        if (footer != null) {
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            flp.topMargin = Ui.dp(ctx, 12);
+            card.addView(footer, flp);
+        }
+
+        AlertDialog dlg = new AlertDialog.Builder(ctx).setView(card).create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+        }
+        dlg.show();
+        return dlg;
+    }
+
+    private TextView makeStyledTouchBtn(String label, int fillColor, int strokeColor)
+    {
+        TextView b = new TextView(ctx);
+        b.setText(label);
+        b.setTextColor(0xFFF3E4CE);
+        b.setTextSize(13);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 9), Ui.dp(ctx, 14), Ui.dp(ctx, 9));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(Ui.dp(ctx, 10));
+        bg.setColor(fillColor);
+        bg.setStroke(Ui.dp(ctx, 1), strokeColor);
+        b.setBackground(bg);
+        return b;
+    }
+
     private void addDialog()
     {
         String[] names = new String[TouchLayout.KEYS.length + 2];
@@ -1432,22 +1492,45 @@ public class TouchOverlay extends FrameLayout
         names[1] = ctx.getString(R.string.touch_mouse_button);
         for (int i = 0; i < TouchLayout.KEYS.length; i++)
             names[i + 2] = (String) TouchLayout.KEYS[i][0];
-        Ui.dialog(ctx).setTitle(R.string.touch_add).setItems(names, (d, which) -> {
-            TouchControl c;
-            if (which == 0)
-                c = new TouchControl(TouchControl.DPAD, 0, "", 0.5f, 0.5f, 150);
-            else if (which == 1)
-                c = new TouchControl(TouchControl.MOUSE, 0, "", 0.5f, 0.5f, 50);
-            else {
-                Object[] k = TouchLayout.KEYS[which - 2];
-                String label = ((String) k[0]).replaceAll(" \\(.*\\)", "");
-                c = new TouchControl(TouchControl.BUTTON, (Integer) k[1], label, 0.5f, 0.5f, 54);
-            }
-            layout.controls.add(c);
-            select(c);
-            if (TouchControl.BUTTON.equals(c.type))
-                editDialog(c);
-        }).setNegativeButton(R.string.cancel, null).show();
+
+        LinearLayout body = new LinearLayout(ctx);
+        body.setOrientation(LinearLayout.VERTICAL);
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        for (int i = 0; i < names.length; i++) {
+            final int which = i;
+            TextView row = makeStyledTouchBtn(names[i], 0xAA23181E, 0x55A88864);
+            row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = Ui.dp(ctx, 6);
+            row.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                TouchControl c;
+                if (which == 0)
+                    c = new TouchControl(TouchControl.DPAD, 0, "", 0.5f, 0.5f, 150);
+                else if (which == 1)
+                    c = new TouchControl(TouchControl.MOUSE, 0, "", 0.5f, 0.5f, 50);
+                else {
+                    Object[] k = TouchLayout.KEYS[which - 2];
+                    String label = ((String) k[0]).replaceAll(" \\(.*\\)", "");
+                    c = new TouchControl(TouchControl.BUTTON, (Integer) k[1], label, 0.5f, 0.5f, 54);
+                }
+                layout.controls.add(c);
+                select(c);
+                if (TouchControl.BUTTON.equals(c.type))
+                    editDialog(c);
+            });
+            body.addView(row, rlp);
+        }
+
+        LinearLayout footer = new LinearLayout(ctx);
+        footer.setGravity(android.view.Gravity.END);
+        TextView cancel = makeStyledTouchBtn(ctx.getString(R.string.cancel), 0xCC241B20, 0x77A88864);
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(cancel);
+
+        ref[0] = showStyledTouchDialog(ctx.getString(R.string.touch_add), body, footer);
     }
 
     /** Change the text and the hold-toggle of a button. */
@@ -1457,22 +1540,60 @@ public class TouchOverlay extends FrameLayout
             return;
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(ctx, 18);
-        box.setPadding(p, Ui.dp(ctx, 8), p, 0);
+
         EditText name = new EditText(ctx);
         name.setSingleLine(true);
         name.setText(c.label);
-        box.addView(name);
-        CheckBox toggle = new CheckBox(ctx);
-        toggle.setText(R.string.touch_toggle);
-        toggle.setChecked(c.toggle);
-        box.addView(toggle);
-        Ui.dialog(ctx).setTitle(R.string.touch_edit_button).setView(box)
-            .setPositiveButton(android.R.string.ok, (d, w) -> {
-                c.label = name.getText().toString().trim();
-                c.toggle = toggle.isChecked();
-                invalidate();
-            })
-            .setNegativeButton(R.string.cancel, null).show();
+        name.setTextColor(0xFFF3E4CE);
+        name.setHintTextColor(0x88CEC2B5);
+        name.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10));
+        android.graphics.drawable.GradientDrawable ebg = new android.graphics.drawable.GradientDrawable();
+        ebg.setCornerRadius(Ui.dp(ctx, 8));
+        ebg.setColor(0xCC23181E);
+        ebg.setStroke(Ui.dp(ctx, 1), 0x88E5B869);
+        name.setBackground(ebg);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nlp.bottomMargin = Ui.dp(ctx, 10);
+        box.addView(name, nlp);
+
+        final boolean[] isToggle = { c.toggle };
+        TextView toggleBtn = makeStyledTouchBtn(
+                (isToggle[0] ? "☑  " : "☐  ") + ctx.getString(R.string.touch_toggle),
+                isToggle[0] ? 0xCC7A1822 : 0xAA23181E,
+                isToggle[0] ? 0xFFE5B869 : 0x55A88864);
+        toggleBtn.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        toggleBtn.setOnClickListener(v -> {
+            isToggle[0] = !isToggle[0];
+            toggleBtn.setText((isToggle[0] ? "☑  " : "☐  ") + ctx.getString(R.string.touch_toggle));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(Ui.dp(ctx, 10));
+            bg.setColor(isToggle[0] ? 0xCC7A1822 : 0xAA23181E);
+            bg.setStroke(Ui.dp(ctx, 1), isToggle[0] ? 0xFFE5B869 : 0x55A88864);
+            toggleBtn.setBackground(bg);
+        });
+        box.addView(toggleBtn);
+
+        LinearLayout footer = new LinearLayout(ctx);
+        footer.setGravity(android.view.Gravity.END);
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        TextView cancel = makeStyledTouchBtn(ctx.getString(R.string.cancel), 0xCC241B20, 0x77A88864);
+        cancel.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.rightMargin = Ui.dp(ctx, 8);
+        footer.addView(cancel, clp);
+
+        TextView ok = makeStyledTouchBtn("OK", 0xDD7A1822, 0xFFE5B869);
+        ok.setOnClickListener(v -> {
+            c.label = name.getText().toString().trim();
+            c.toggle = isToggle[0];
+            invalidate();
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        footer.addView(ok);
+
+        ref[0] = showStyledTouchDialog(ctx.getString(R.string.touch_edit_button), box, footer);
     }
 }
