@@ -570,15 +570,25 @@ module LonaOptionsTranslator
 end
 
 
+
 module LonaSafeHooks
   @mod_patched = false
   @opt_patched = false
+
+  def self.safe_class?(obj)
+    return false unless obj.is_a?(Class)
+    return false if obj.frozen?
+    return false if obj == NilClass || obj == TrueClass || obj == FalseClass
+    true
+  rescue StandardError, FrozenError
+    false
+  end
 
   def self.try_patch_mod
     return if @mod_patched
     return unless Object.const_defined?(:Mod)
     mod_cls = Object.const_get(:Mod)
-    return unless mod_cls.is_a?(Class) && !mod_cls.frozen?
+    return unless safe_class?(mod_cls)
     return unless mod_cls.method_defined?(:load_scripts)
     return if mod_cls.method_defined?(:lona_safe_orig_load_scripts)
 
@@ -602,7 +612,7 @@ module LonaSafeHooks
     return if @opt_patched
     return unless Object.const_defined?(:Scene_TitleOption)
     opt_cls = Object.const_get(:Scene_TitleOption)
-    return unless opt_cls.is_a?(Class) && !opt_cls.frozen?
+    return unless safe_class?(opt_cls)
     return unless opt_cls.method_defined?(:buildOptions)
     return if opt_cls.method_defined?(:lona_tr_orig_buildOptions)
 
@@ -620,19 +630,24 @@ module LonaSafeHooks
   def self.tick
     try_patch_mod unless @mod_patched
     try_patch_options unless @opt_patched
-  end
-end
-
-# Проверяем после каждого eval (именно так грузятся скрипты и моды в RGSS/mkxp-z)
-unless Kernel.private_method_defined?(:lona_orig_eval) || Kernel.method_defined?(:lona_orig_eval)
-  module Kernel
-    alias lona_orig_eval eval
-    def eval(*args, &block)
-      res = lona_orig_eval(*args, &block)
-      LonaSafeHooks.tick
-      res
+    if @mod_patched && @opt_patched && @eval_tp
+      @eval_tp.disable rescue nil
     end
   end
+
+  def self.start
+    tick
+    return if @mod_patched && @opt_patched
+    eval_method = Kernel.instance_method(:eval) rescue nil
+    @eval_tp = TracePoint.new(:c_return) do |tp|
+      next unless tp.method_id == :eval
+      next if eval_method && tp.defined_class != Kernel && tp.defined_class != eval_method.owner
+      LonaSafeHooks.tick
+    end
+    @eval_tp.enable
+  rescue StandardError, FrozenError
+    nil
+  end
 end
 
-LonaSafeHooks.tick
+LonaSafeHooks.start
