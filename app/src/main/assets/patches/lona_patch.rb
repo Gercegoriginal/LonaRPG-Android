@@ -688,13 +688,64 @@ module LonaCachePrepend
   end
 end
 
+
+module LonaModManagerPrepend
+  def lona_sort_load_order!
+    return unless @mods && @load_order
+    # Базовая детерминированная сортировка по имени папки (как на Windows)
+    base = @load_order.sort_by { |m| File.basename(m.path.to_s).downcase }
+    ordered = []
+    visited = {}
+    visiting = {}
+
+    visit = lambda do |mod|
+      return if visited[mod] || visiting[mod]
+      visiting[mod] = true
+      # 1) Зависимости из requires должны грузиться ДО текущего мода
+      if mod.respond_to?(:requires) && mod.requires.is_a?(Hash)
+        mod.requires.each_key do |req_id|
+          next if req_id.to_s == "LonaRPG"
+          dep = @mods[req_id] || @mods.values.find { |x| x.id.to_s.downcase == req_id.to_s.downcase }
+          visit.call(dep) if dep && dep.enabled
+        end
+      end
+      # 2) Моды, у которых в before указан текущий мод, тоже грузятся ДО него
+      base.each do |other|
+        next unless other.enabled && other.respond_to?(:before) && other.before.is_a?(Array)
+        if other.before.include?(mod.id)
+          visit.call(other)
+        end
+      end
+      visiting.delete(mod)
+      visited[mod] = true
+      ordered << mod
+    end
+
+    base.each { |m| visit.call(m) }
+    @load_order = ordered
+  rescue Exception
+    nil
+  end
+
+  def preload_mods(*args)
+    lona_sort_load_order!
+    super(*args)
+  end
+
+  def load_mods(*args)
+    lona_sort_load_order!
+    super(*args)
+  end
+end
+
 module LonaSafeHooks
   @mod_patched = false
+  @mm_patched = false
   @opt_patched = false
   @save_patched = false
 
   def self.all_done?
-    @mod_patched && @opt_patched && @save_patched
+    @mod_patched && @mm_patched && @opt_patched && @save_patched
   end
 
   def self.safe_class?(obj)
@@ -714,6 +765,18 @@ module LonaSafeHooks
     return unless mod_cls.method_defined?(:load_scripts) || mod_cls.private_method_defined?(:load_scripts)
     mod_cls.prepend(LonaModPrepend) unless mod_cls.ancestors.include?(LonaModPrepend)
     @mod_patched = true
+  rescue StandardError, FrozenError
+    nil
+  end
+
+  def self.try_patch_mod_manager
+    return if @mm_patched
+    return unless Object.const_defined?(:ModManager)
+    mm_cls = Object.const_get(:ModManager)
+    return unless safe_class?(mm_cls)
+    return unless mm_cls.method_defined?(:load_mods)
+    mm_cls.prepend(LonaModManagerPrepend) unless mm_cls.ancestors.include?(LonaModManagerPrepend)
+    @mm_patched = true
   rescue StandardError, FrozenError
     nil
   end
@@ -745,12 +808,22 @@ module LonaSafeHooks
 
   def self.tick
     try_patch_mod unless @mod_patched
+    try_patch_mod_manager unless @mm_patched
     try_patch_options unless @opt_patched
     try_patch_saves unless @save_patched
   end
 end
 
-# 1) Хук через rgss_main: срабатывает ровно один раз, когда ВСЕ скрипты игры уже загружены
+# 1) Ранний перехват через Kernel#sleep (вызывается внутри ModManager#initialize ДО load_mods)
+module LonaSleepPrepend
+  def sleep(*args)
+    LonaSafeHooks.tick unless LonaSafeHooks.all_done?
+    super(*args)
+  end
+end
+Kernel.prepend(LonaSleepPrepend) if defined?(Kernel)
+
+# 2) Хук через rgss_main (когда все скрипты загружены)
 module LonaRgssMainPrepend
   def rgss_main(&block)
     LonaSafeHooks.tick
@@ -759,7 +832,7 @@ module LonaRgssMainPrepend
 end
 Kernel.prepend(LonaRgssMainPrepend) if defined?(Kernel) && (Kernel.method_defined?(:rgss_main) || Kernel.private_method_defined?(:rgss_main))
 
-# 2) Страховка через prepend на Graphics.singleton_class (не сносится перезаписью def self.update)
+# 3) Страховка через Graphics.singleton_class
 module LonaGraphicsPrepend
   def update(*args, &block)
     LonaSafeHooks.tick unless LonaSafeHooks.all_done?

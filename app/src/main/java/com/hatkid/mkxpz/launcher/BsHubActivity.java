@@ -672,6 +672,7 @@ public class BsHubActivity extends Activity {
             File dst = new File(dstParent, target.getName());
             if (dst.exists()) deleteRecursive(dst);
             boolean ok = target.renameTo(dst);
+            if (ok) LonaModSaveManager.setModEnabledInIni(gameDir(), target.getName(), !isEnabled);
             if (cref[0] != null) cref[0].dismiss();
             refreshDynamicLabels();
             Toast.makeText(this, ok ? (isEnabled ? "Мод отключён" : "Мод включён") : "Не удалось переместить мод", Toast.LENGTH_SHORT).show();

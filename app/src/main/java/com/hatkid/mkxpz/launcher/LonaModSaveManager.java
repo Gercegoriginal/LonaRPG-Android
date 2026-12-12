@@ -254,7 +254,15 @@ public final class LonaModSaveManager {
                 if (arr != null) {
                     for (int i = 0; i < arr.length(); i++) {
                         String dep = arr.optString(i, "").trim();
-                        if (!dep.isEmpty() && !m.deps.contains(dep)) m.deps.add(dep);
+                        if (!dep.isEmpty() && !"lonarpg".equalsIgnoreCase(dep) && !m.deps.contains(dep)) m.deps.add(dep);
+                    }
+                }
+                JSONObject obj = o.optJSONObject(key);
+                if (obj != null) {
+                    java.util.Iterator<String> it = obj.keys();
+                    while (it.hasNext()) {
+                        String dep = it.next().trim();
+                        if (!dep.isEmpty() && !"lonarpg".equalsIgnoreCase(dep) && !m.deps.contains(dep)) m.deps.add(dep);
                     }
                 }
             }
@@ -341,6 +349,8 @@ public final class LonaModSaveManager {
                     if (target.exists()) deleteRecursive(target);
                     copyDirRecursive(root, target);
                     installedDirs.add(target);
+                setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
+                    setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
                     res.installed.add(meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version));
                 }
             } else {
@@ -353,6 +363,7 @@ public final class LonaModSaveManager {
                 if (target.exists()) deleteRecursive(target);
                 copyDirRecursive(payload, target);
                 installedDirs.add(target);
+                setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
                 res.installed.add(folderName);
             }
 
@@ -380,6 +391,51 @@ public final class LonaModSaveManager {
             tmpArchive.delete();
             deleteRecursive(tmpExtract);
         }
+    }
+
+
+    public static void setModEnabledInIni(File gameDir, String folderName, boolean enabled) {
+        if (gameDir == null || folderName == null || folderName.trim().isEmpty()) return;
+        File ud = new File(gameDir, "UserData");
+        if (!ud.exists()) ud.mkdirs();
+        File ini = new File(ud, "GameMods.ini");
+        String section = "[" + folderName + "]";
+        List<String> lines = new ArrayList<>();
+        if (ini.isFile()) {
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
+                String l;
+                while ((l = br.readLine()) != null) lines.add(l);
+            } catch (Exception ignored) {}
+        }
+        List<String> out = new ArrayList<>();
+        boolean inTarget = false;
+        boolean foundSec = false;
+        boolean wroteBanned = false;
+        for (String line : lines) {
+            String tr = line.trim();
+            if (tr.startsWith("[") && tr.endsWith("]")) {
+                if (inTarget && !wroteBanned) out.add("Banned = " + (enabled ? "0" : "1"));
+                inTarget = tr.equals(section);
+                if (inTarget) { foundSec = true; wroteBanned = false; }
+                out.add(line);
+            } else if (inTarget && tr.toLowerCase(Locale.ROOT).startsWith("banned")) {
+                out.add("Banned = " + (enabled ? "0" : "1"));
+                wroteBanned = true;
+            } else {
+                out.add(line);
+            }
+        }
+        if (inTarget && !wroteBanned) out.add("Banned = " + (enabled ? "0" : "1"));
+        if (!foundSec) {
+            if (!out.isEmpty() && !out.get(out.size() - 1).trim().isEmpty()) out.add("");
+            out.add(section);
+            out.add("Banned = " + (enabled ? "0" : "1"));
+            out.add("LoadOrder = 0");
+        }
+        try (FileOutputStream fos = new FileOutputStream(ini)) {
+            for (String l : out) fos.write((l + "\n").getBytes("UTF-8"));
+        } catch (Exception ignored) {}
     }
 
     private static String stripExt(String name) {
