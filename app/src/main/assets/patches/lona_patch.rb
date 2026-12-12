@@ -994,3 +994,29 @@ end
 Graphics.singleton_class.prepend(LonaGraphicsPrepend) if defined?(Graphics) && Graphics.respond_to?(:update)
 
 LonaSafeHooks.tick
+
+
+# LONA_TITLE_HALLOWEEN_FIX: фикс модов под новые версии (например RolePlayS 0.10.8.35 на базе 0.10.8.05),
+# где $data_tag_maps["TitleHalloween"] отсутствует и вызывает NoMethodError: sample for nil
+module LonaTitleMapFallback
+  def start
+    if defined?($data_tag_maps) && $data_tag_maps.is_a?(Hash)
+      fallback = $data_tag_maps["TitleMarket"] ||
+                 $data_tag_maps.find { |k, v| k.to_s.start_with?("Title") && v.is_a?(Array) && !v.empty? }&.last
+      if fallback
+        %w[TitleHalloween TitleMarketDed Title666 TitleHiveBattle].each do |tag|
+          $data_tag_maps[tag] = fallback if !$data_tag_maps[tag].is_a?(Array) || $data_tag_maps[tag].empty?
+        end
+      end
+    end
+    super
+  end
+end
+
+begin
+  if defined?(Scene_MapTitle) && !Scene_MapTitle.ancestors.include?(LonaTitleMapFallback)
+    Scene_MapTitle.prepend(LonaTitleMapFallback)
+  end
+rescue Exception
+  nil
+end
