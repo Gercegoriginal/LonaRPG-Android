@@ -72,7 +72,7 @@ public class TouchOverlay extends FrameLayout
     private void syncSkillFolderPositions()
     {
         float wx = 0.07f, wy = 0.43f;
-        int wSize = 44;
+        float wSize = 44f;
         for (TouchControl c : layout.controls) {
             if (c.key == KeyEvent.KEYCODE_W) {
                 wx = c.x;
