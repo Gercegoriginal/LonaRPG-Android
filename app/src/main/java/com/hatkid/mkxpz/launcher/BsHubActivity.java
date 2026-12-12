@@ -585,87 +585,182 @@ public class BsHubActivity extends Activity {
         return res;
     }
 
+    private static final String MODS_CATALOG_URL =
+            "https://raw.githubusercontent.com/Gercegoriginal/LonaRPG-Android/main/mods_catalog.json";
+
+    private android.graphics.Bitmap decodeModThumb(File modDir, String thumbRel) {
+        if (thumbRel == null || thumbRel.isEmpty()) return null;
+        File f = new File(modDir, thumbRel);
+        if (!f.isFile()) return null;
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int sample = 1;
+            while (o.outWidth / sample > 240 || o.outHeight / sample > 120) sample *= 2;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = sample;
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private void showModsDialog() {
         if (!isGameReady()) {
             Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
             return;
         }
-        List<File> enabledMods = listInstalledMods();
-        List<File> disabledMods = listDisabledMods();
+        final List<File> enabledMods = listInstalledMods();
+        final List<File> disabledMods = listDisabledMods();
+        java.util.Map<String, Integer> orders = LonaModSaveManager.readLoadOrders(gameDir());
+        java.util.Collections.sort(enabledMods, (a, b) -> {
+            int oa = orders.containsKey(a.getName()) ? orders.get(a.getName()) : 9999;
+            int ob = orders.containsKey(b.getName()) ? orders.get(b.getName()) : 9999;
+            return oa != ob ? Integer.compare(oa, ob) : a.getName().compareToIgnoreCase(b.getName());
+        });
+
+        java.util.Set<String> presentIds = new java.util.HashSet<>();
+        for (File md : enabledMods) {
+            presentIds.add(md.getName().toLowerCase(java.util.Locale.ROOT));
+            LonaModSaveManager.ModMeta mm = LonaModSaveManager.readModMeta(md);
+            if (!mm.id.isEmpty()) presentIds.add(mm.id.toLowerCase(java.util.Locale.ROOT));
+            if (!mm.name.isEmpty()) presentIds.add(mm.name.toLowerCase(java.util.Locale.ROOT));
+        }
+
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         LinearLayout footer = makeFooterRow();
         final AlertDialog[] ref = new AlertDialog[1];
 
-        TextView addBtn = makeDialogRow("+ Установить мод (.ZIP / .7z / .RAR)", true);
-        addBtn.setOnClickListener(v -> {
+        // Верхняя панель: установка из файла + онлайн-каталог
+        LinearLayout topActions = new LinearLayout(this);
+        topActions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        topLp.bottomMargin = dp(10);
+
+        TextView addFile = makePillButton("+ Из файла", 0xDD7A1822, 0xFFE5B869);
+        addFile.setOnClickListener(v -> {
             if (ref[0] != null) ref[0].dismiss();
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
             startActivityForResult(intent, REQ_IMPORT_MOD);
         });
-        body.addView(addBtn);
+        LinearLayout.LayoutParams half1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        half1.rightMargin = dp(6);
+        topActions.addView(addFile, half1);
+
+        TextView openCat = makePillButton("Каталог модов", 0xCC2B2228, 0xFFE5B869);
+        openCat.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            showModCatalogDialog();
+        });
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        topActions.addView(openCat, half2);
+        body.addView(topActions, topLp);
 
         if (enabledMods.isEmpty() && disabledMods.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("Моды пока не установлены");
+            empty.setText("Моды пока не установлены.\nУстановите архив (.zip / .7z / .rar) или откройте каталог.");
             empty.setTextColor(0xAAbfb3a6);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            empty.setPadding(dp(4), dp(6), dp(4), dp(6));
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
             body.addView(empty);
         } else {
-            for (File target : enabledMods) {
-                LonaModSaveManager.ModMeta meta = LonaModSaveManager.readModMeta(target);
-                String label = "● " + meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version) + "  [ВКЛ]";
-                TextView row = makeDialogRow(label, false);
-                row.setOnClickListener(v -> {
-                    if (ref[0] != null) ref[0].dismiss();
-                    showModActionsDialog(target, meta, true);
-                });
-                body.addView(row);
+            for (int i = 0; i < enabledMods.size(); i++) {
+                body.addView(buildModCard(enabledMods.get(i), true, i, enabledMods, presentIds, ref));
             }
             for (File target : disabledMods) {
-                LonaModSaveManager.ModMeta meta = LonaModSaveManager.readModMeta(target);
-                String label = "○ " + meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version) + "  [ВЫКЛ]";
-                TextView row = makeDialogRow(label, false);
-                row.setAlpha(0.72f);
-                row.setOnClickListener(v -> {
-                    if (ref[0] != null) ref[0].dismiss();
-                    showModActionsDialog(target, meta, false);
-                });
-                body.addView(row);
+                body.addView(buildModCard(target, false, -1, enabledMods, presentIds, ref));
             }
         }
 
         TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
         close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         footer.addView(close);
-        ref[0] = createLonaDialog("Моды (ModScripts/_Mods)", body, footer);
+        ref[0] = createLonaDialog("Менеджер модов (" + enabledMods.size() + " вкл.)", body, footer);
     }
 
-    private void showModActionsDialog(File target, LonaModSaveManager.ModMeta meta, boolean isEnabled) {
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
+    private View buildModCard(File target, boolean isEnabled, int index, List<File> enabledMods,
+                              java.util.Set<String> presentIds, AlertDialog[] dialogRef) {
+        LonaModSaveManager.ModMeta meta = LonaModSaveManager.readModMeta(target);
 
-        StringBuilder info = new StringBuilder();
-        info.append("Папка: ").append(target.getName());
-        if (!meta.version.isEmpty()) info.append("\nВерсия: ").append(meta.version);
-        info.append("\nСтатус: ").append(isEnabled ? "Включён" : "Отключён");
-        if (!meta.deps.isEmpty()) info.append("\nЗависимости: ").append(android.text.TextUtils.join(", ", meta.deps));
-        if (!meta.description.isEmpty()) info.append("\n\n").append(meta.description);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(isEnabled ? 0xCC23181E : 0x881A1418);
+        bg.setStroke(dp(1), isEnabled ? 0xAAE5B869 : 0x44A88864);
+        card.setBackground(bg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(8);
+        card.setLayoutParams(clp);
+        if (!isEnabled) card.setAlpha(0.76f);
 
-        TextView tv = new TextView(this);
-        tv.setText(info.toString());
-        tv.setTextColor(0xFFE8DED2);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setPadding(dp(2), dp(2), dp(2), dp(8));
-        body.addView(tv);
+        // Верхняя часть: превью + текст
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        android.graphics.Bitmap thumb = decodeModThumb(target, meta.thumbnail);
+        if (thumb != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(thumb);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(72), dp(46));
+            ilp.rightMargin = dp(10);
+            top.addView(iv, ilp);
+        }
 
-        LinearLayout foot = makeFooterRow();
-        final AlertDialog[] cref = new AlertDialog[1];
+        LinearLayout infoCol = new LinearLayout(this);
+        infoCol.setOrientation(LinearLayout.VERTICAL);
 
-        TextView toggle = makePillButton(isEnabled ? "Отключить" : "Включить", 0xCC2B2228, 0xFFE5B869);
+        TextView title = new TextView(this);
+        String ver = meta.version.isEmpty() ? "" : "  v" + meta.version;
+        title.setText((isEnabled ? "● " : "○ ") + meta.name + ver);
+        title.setTextColor(isEnabled ? 0xFFF3E4CE : 0xFFB8ABA0);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        infoCol.addView(title);
+
+        if (!meta.description.isEmpty()) {
+            TextView desc = new TextView(this);
+            desc.setText(meta.description.replace('\n', ' '));
+            desc.setMaxLines(2);
+            desc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            desc.setTextColor(0xBBCEC2B5);
+            desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            infoCol.addView(desc);
+        }
+
+        // Проверка зависимостей
+        List<String> missing = new ArrayList<>();
+        for (String dep : meta.deps) {
+            if (!presentIds.contains(dep.toLowerCase(java.util.Locale.ROOT))) missing.add(dep);
+        }
+        if (isEnabled && !missing.isEmpty()) {
+            TextView warn = new TextView(this);
+            warn.setText("⚠ Нет зависимости: " + android.text.TextUtils.join(", ", missing));
+            warn.setTextColor(0xFFFF8A65);
+            warn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            infoCol.addView(warn);
+        }
+
+        top.addView(infoCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(top);
+
+        // Кнопки управления карточкой
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = dp(8);
+
+        TextView toggle = makePillButton(isEnabled ? "Выкл." : "Вкл.",
+                isEnabled ? 0xCC2B2228 : 0xDD2E6B3E, 0xFFE5B869);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         toggle.setOnClickListener(v -> {
             File dstParent = isEnabled ? disabledModsDir() : modsDir();
             if (!dstParent.exists()) dstParent.mkdirs();
@@ -673,31 +768,151 @@ public class BsHubActivity extends Activity {
             if (dst.exists()) deleteRecursive(dst);
             boolean ok = target.renameTo(dst);
             if (ok) LonaModSaveManager.setModEnabledInIni(gameDir(), target.getName(), !isEnabled);
-            if (cref[0] != null) cref[0].dismiss();
+            if (dialogRef[0] != null) dialogRef[0].dismiss();
             refreshDynamicLabels();
-            Toast.makeText(this, ok ? (isEnabled ? "Мод отключён" : "Мод включён") : "Не удалось переместить мод", Toast.LENGTH_SHORT).show();
             showModsDialog();
         });
-        foot.addView(toggle, pillLp(8));
+        actions.addView(toggle, pillLp(6));
+
+        if (isEnabled && enabledMods.size() > 1) {
+            TextView up = makePillButton("↑", 0xCC241B20, 0x88A88864);
+            up.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            up.setEnabled(index > 0);
+            up.setAlpha(index > 0 ? 1f : 0.35f);
+            up.setOnClickListener(v -> {
+                if (index <= 0) return;
+                java.util.Collections.swap(enabledMods, index, index - 1);
+                LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods);
+                if (dialogRef[0] != null) dialogRef[0].dismiss();
+                showModsDialog();
+            });
+            actions.addView(up, pillLp(6));
+
+            TextView down = makePillButton("↓", 0xCC241B20, 0x88A88864);
+            down.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            down.setEnabled(index < enabledMods.size() - 1);
+            down.setAlpha(index < enabledMods.size() - 1 ? 1f : 0.35f);
+            down.setOnClickListener(v -> {
+                if (index >= enabledMods.size() - 1) return;
+                java.util.Collections.swap(enabledMods, index, index + 1);
+                LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods);
+                if (dialogRef[0] != null) dialogRef[0].dismiss();
+                showModsDialog();
+            });
+            actions.addView(down, pillLp(6));
+        }
+
+        View spacer = new View(this);
+        actions.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView del = makePillButton("Удалить", 0xDD8C1D28, 0xFFE5B869);
+        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         del.setOnClickListener(v -> {
             deleteRecursive(target);
-            if (cref[0] != null) cref[0].dismiss();
+            if (dialogRef[0] != null) dialogRef[0].dismiss();
             refreshDynamicLabels();
             Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
             showModsDialog();
         });
-        foot.addView(del, pillLp(8));
+        actions.addView(del);
 
-        TextView cancel = makePillButton("Назад", 0xCC241B20, 0x77A88864);
-        cancel.setOnClickListener(v -> {
-            if (cref[0] != null) cref[0].dismiss();
+        card.addView(actions, alp);
+        return card;
+    }
+
+    private void showModCatalogDialog() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        TextView status = new TextView(this);
+        status.setText("Загрузка каталога с GitHub...");
+        status.setTextColor(0xFFE8DED2);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        status.setPadding(dp(4), dp(8), dp(4), dp(8));
+        body.addView(status);
+
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+        TextView back = makePillButton("Назад", 0xCC241B20, 0x77A88864);
+        back.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
             showModsDialog();
         });
-        foot.addView(cancel);
+        footer.addView(back);
+        ref[0] = createLonaDialog("Каталог модов", body, footer);
 
-        cref[0] = createLonaDialog(meta.name, body, foot);
+        new Thread(() -> {
+            try {
+                List<LonaModSaveManager.CatalogItem> items = LonaModSaveManager.fetchCatalog(MODS_CATALOG_URL);
+                runOnUiThread(() -> {
+                    if (ref[0] == null || !ref[0].isShowing()) return;
+                    body.removeAllViews();
+                    if (items.isEmpty()) {
+                        status.setText("Каталог пока пуст.\nДобавляйте моды в mods_catalog.json репозитория LonaRPG-Android.");
+                        body.addView(status);
+                        return;
+                    }
+                    for (LonaModSaveManager.CatalogItem it : items) {
+                        LinearLayout card = new LinearLayout(this);
+                        card.setOrientation(LinearLayout.VERTICAL);
+                        card.setPadding(dp(10), dp(8), dp(10), dp(8));
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setCornerRadius(dp(10));
+                        bg.setColor(0xCC23181E);
+                        bg.setStroke(dp(1), 0x88E5B869);
+                        card.setBackground(bg);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        lp.bottomMargin = dp(8);
+
+                        TextView t = new TextView(this);
+                        t.setText(it.name + (it.version.isEmpty() ? "" : "  v" + it.version));
+                        t.setTextColor(0xFFF3E4CE);
+                        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                        card.addView(t);
+
+                        if (!it.description.isEmpty()) {
+                            TextView d = new TextView(this);
+                            d.setText(it.description);
+                            d.setTextColor(0xBBCEC2B5);
+                            d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                            card.addView(d);
+                        }
+
+                        TextView install = makePillButton("Установить", 0xDD7A1822, 0xFFE5B869);
+                        install.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        blp.topMargin = dp(6);
+                        install.setOnClickListener(v -> {
+                            install.setEnabled(false);
+                            install.setText("Загрузка...");
+                            new Thread(() -> {
+                                try {
+                                    LonaModSaveManager.ModInstallResult mr =
+                                            LonaModSaveManager.installModFromUrl(this, it.url, it.fileName, modsDir());
+                                    runOnUiThread(() -> {
+                                        refreshDynamicLabels();
+                                        install.setText("Установлено");
+                                        Toast.makeText(this, "Установлено: " + android.text.TextUtils.join(", ", mr.installed), Toast.LENGTH_LONG).show();
+                                    });
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> {
+                                        install.setEnabled(true);
+                                        install.setText("Установить");
+                                        Toast.makeText(this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            }).start();
+                        });
+                        card.addView(install, blp);
+                        body.addView(card, lp);
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Не удалось загрузить каталог: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void showSavesDialog() {
@@ -740,32 +955,39 @@ public class BsHubActivity extends Activity {
     }
 
     private void showSettingsDialog() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+
+        // Выбор режима апскейлинга (циклический клик по 4 режимам)
+        TextView upRow = makeDialogRow("Апскейлинг: " + BsPrefs.getUpscaleModeLabel(this), true);
+        upRow.setOnClickListener(v -> {
+            int next = (BsPrefs.getUpscaleMode(this) + 1) % 4;
+            BsPrefs.setUpscaleMode(this, next);
+            upRow.setText("Апскейлинг: " + BsPrefs.getUpscaleModeLabel(this));
+        });
+        body.addView(upRow);
+
         final boolean[] states = {
-                BsPrefs.isSmoothScaling(this),
                 BsPrefs.getControlMode(this) == BsPrefs.CONTROL_STICK,
                 BsPrefs.isShowFps(this),
                 BsPrefs.isDirectLaunch(this)
         };
         String[] labels = {
-                "Сглаживание апскейла (Smooth)",
                 "Виртуальный стик вместо крестовины",
                 "Показывать счётчик FPS",
                 "Сразу запускать игру без хаба"
         };
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout footer = makeFooterRow();
-        final AlertDialog[] ref = new AlertDialog[1];
 
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             TextView row = makeDialogRow((states[idx] ? "☑  " : "☐  ") + labels[idx], states[idx]);
             row.setOnClickListener(v -> {
                 states[idx] = !states[idx];
-                if (idx == 0) BsPrefs.setSmoothScaling(this, states[idx]);
-                else if (idx == 1) BsPrefs.setControlMode(this, states[idx] ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
-                else if (idx == 2) BsPrefs.setShowFps(this, states[idx]);
-                else if (idx == 3) BsPrefs.setDirectLaunch(this, states[idx]);
+                if (idx == 0) BsPrefs.setControlMode(this, states[idx] ? BsPrefs.CONTROL_STICK : BsPrefs.CONTROL_DPAD);
+                else if (idx == 1) BsPrefs.setShowFps(this, states[idx]);
+                else if (idx == 2) BsPrefs.setDirectLaunch(this, states[idx]);
                 row.setText((states[idx] ? "☑  " : "☐  ") + labels[idx]);
                 GradientDrawable bg = new GradientDrawable();
                 bg.setCornerRadius(dp(10));

@@ -280,7 +280,10 @@ public class MainActivity extends SDLActivity
             com.hatkid.mkxpz.ui.BsPrefs.syncTouchModeFile(this, com.hatkid.mkxpz.ui.BsPrefs.getControlMode(this));
             com.hatkid.mkxpz.ui.BsPrefs.clearTap(this);
             conf.put("fixedAspectRatio", true);
-            conf.put("smoothScaling", com.hatkid.mkxpz.ui.BsPrefs.isSmoothScaling(this));
+            int upMode = com.hatkid.mkxpz.ui.BsPrefs.getUpscaleMode(this);
+            conf.put("smoothScaling", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SMOOTH);
+            conf.put("integerScalingActive", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_INTEGER);
+            conf.put("integerScalingLastMile", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP);
             File bsPatch = extractAsset("patches/lona_patch.rb", "patch_lona.rb");
             if (bsPatch != null)
                 preload.put(bsPatch.getAbsolutePath());

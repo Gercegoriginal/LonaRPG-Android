@@ -38,6 +38,7 @@ public final class LonaModSaveManager {
         public String name = "";
         public String version = "";
         public String description = "";
+        public String thumbnail = "";
         public final List<String> deps = new ArrayList<>();
     }
 
@@ -239,6 +240,7 @@ public final class LonaModSaveManager {
         ModMeta m = new ModMeta();
         m.name = modDir.getName();
         m.id = modDir.getName();
+        if (new File(modDir, "preview.png").isFile()) m.thumbnail = "preview.png";
         File info = new File(modDir, "_ModInfo.json");
         if (!info.isFile()) return m;
 
@@ -260,6 +262,8 @@ public final class LonaModSaveManager {
             if (!name.isEmpty()) m.name = name;
             if (!ver.isEmpty() && !"null".equals(ver)) m.version = ver;
             if (!desc.isEmpty()) m.description = desc;
+            String thumb = o.optString("thumbnail", "").trim();
+            if (!thumb.isEmpty()) m.thumbnail = thumb;
 
             for (String key : new String[]{"dependencies", "requires", "require", "depend", "before"}) {
                 JSONArray arr = o.optJSONArray(key);
@@ -448,6 +452,166 @@ public final class LonaModSaveManager {
         try (FileOutputStream fos = new FileOutputStream(ini)) {
             for (String l : out) fos.write((l + "\n").getBytes("UTF-8"));
         } catch (Exception ignored) {}
+    }
+
+
+    public static final class CatalogItem {
+        public String id = "";
+        public String name = "";
+        public String version = "";
+        public String author = "";
+        public String description = "";
+        public String url = "";
+        public String fileName = "";
+        public final List<String> deps = new ArrayList<>();
+    }
+
+    public static java.util.Map<String, Integer> readLoadOrders(File gameDir) {
+        java.util.Map<String, Integer> map = new java.util.HashMap<>();
+        File ini = new File(new File(gameDir, "UserData"), "GameMods.ini");
+        if (!ini.isFile()) return map;
+        String curSec = null;
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
+            String l;
+            while ((l = br.readLine()) != null) {
+                String tr = l.trim();
+                if (tr.startsWith("[") && tr.endsWith("]")) {
+                    curSec = tr.substring(1, tr.length() - 1).trim();
+                } else if (curSec != null && tr.toLowerCase(Locale.ROOT).startsWith("loadorder")) {
+                    int eq = tr.indexOf('=');
+                    if (eq > 0) {
+                        try { map.put(curSec, Integer.parseInt(tr.substring(eq + 1).trim())); }
+                        catch (Exception ignored) {}
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return map;
+    }
+
+    public static void saveLoadOrders(File gameDir, List<File> orderedMods) {
+        if (gameDir == null || orderedMods == null) return;
+        File ud = new File(gameDir, "UserData");
+        if (!ud.exists()) ud.mkdirs();
+        File ini = new File(ud, "GameMods.ini");
+        java.util.Map<String, Integer> orderMap = new java.util.HashMap<>();
+        for (int i = 0; i < orderedMods.size(); i++) {
+            orderMap.put(orderedMods.get(i).getName(), i + 1);
+        }
+        List<String> lines = new ArrayList<>();
+        if (ini.isFile()) {
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
+                String l;
+                while ((l = br.readLine()) != null) lines.add(l);
+            } catch (Exception ignored) {}
+        }
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        String curSec = null;
+        boolean wroteOrder = false;
+        for (String line : lines) {
+            String tr = line.trim();
+            if (tr.startsWith("[") && tr.endsWith("]")) {
+                if (curSec != null && orderMap.containsKey(curSec) && !wroteOrder) {
+                    out.add("LoadOrder = " + orderMap.get(curSec));
+                }
+                curSec = tr.substring(1, tr.length() - 1).trim();
+                seen.add(curSec);
+                wroteOrder = false;
+                out.add(line);
+            } else if (curSec != null && orderMap.containsKey(curSec)
+                    && tr.toLowerCase(Locale.ROOT).startsWith("loadorder")) {
+                out.add("LoadOrder = " + orderMap.get(curSec));
+                wroteOrder = true;
+            } else {
+                out.add(line);
+            }
+        }
+        if (curSec != null && orderMap.containsKey(curSec) && !wroteOrder) {
+            out.add("LoadOrder = " + orderMap.get(curSec));
+        }
+        for (File f : orderedMods) {
+            String n = f.getName();
+            if (!seen.contains(n)) {
+                if (!out.isEmpty() && !out.get(out.size() - 1).trim().isEmpty()) out.add("");
+                out.add("[" + n + "]");
+                out.add("Banned = 0");
+                out.add("LoadOrder = " + orderMap.get(n));
+            }
+        }
+        try (FileOutputStream fos = new FileOutputStream(ini)) {
+            for (String l : out) fos.write((l + "\n").getBytes("UTF-8"));
+        } catch (Exception ignored) {}
+    }
+
+    public static List<CatalogItem> fetchCatalog(String urlStr) throws Exception {
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(12000);
+        conn.setRequestProperty("User-Agent", "LonaRPG-Android");
+        int code = conn.getResponseCode();
+        if (code != 200) throw new IOException("HTTP " + code);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (InputStream in = conn.getInputStream()) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        } finally {
+            conn.disconnect();
+        }
+        JSONObject root = new JSONObject(bos.toString("UTF-8"));
+        JSONArray arr = root.optJSONArray("mods");
+        List<CatalogItem> res = new ArrayList<>();
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                CatalogItem it = new CatalogItem();
+                it.id = o.optString("id", "").trim();
+                it.name = o.optString("name", it.id).trim();
+                it.version = o.optString("version", "").trim();
+                it.author = o.optString("author", "").trim();
+                it.description = o.optString("description", "").trim();
+                it.url = o.optString("url", "").trim();
+                it.fileName = o.optString("file", it.id + ".zip").trim();
+                JSONArray d = o.optJSONArray("deps");
+                if (d != null) {
+                    for (int j = 0; j < d.length(); j++) {
+                        String dep = d.optString(j, "").trim();
+                        if (!dep.isEmpty()) it.deps.add(dep);
+                    }
+                }
+                if (!it.url.isEmpty()) res.add(it);
+            }
+        }
+        return res;
+    }
+
+    public static ModInstallResult installModFromUrl(Context ctx, String urlStr, String fileName, File modsDir) throws Exception {
+        File tmpDir = new File(ctx.getCacheDir(), "lona_dl");
+        if (!tmpDir.exists()) tmpDir.mkdirs();
+        String safe = (fileName == null || fileName.isEmpty() ? "mod.zip" : fileName).replaceAll("[^a-zA-Z0-9._-]", "_");
+        File tmp = new File(tmpDir, System.currentTimeMillis() + "_" + safe);
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+        conn.setInstanceFollowRedirects(true);
+        conn.setConnectTimeout(12000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("User-Agent", "LonaRPG-Android");
+        try {
+            int code = conn.getResponseCode();
+            if (code != 200) throw new IOException("Ошибка загрузки HTTP " + code);
+            try (InputStream in = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+            }
+            return installModArchive(ctx, Uri.fromFile(tmp), modsDir);
+        } finally {
+            conn.disconnect();
+            tmp.delete();
+        }
     }
 
     private static String stripExt(String name) {
