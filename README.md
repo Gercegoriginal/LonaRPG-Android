@@ -1,93 +1,55 @@
-<div align="center">
+# LonaRPG Android (Native mkxp-z Port)
 
-# 🥀 Red Hood's Woods — Android Port
+**English** | [Русский](README_RU.md)
 
-**Автономный порт атмосферной RPG-игры *Red Hood's Woods* (RPG Maker VX Ace) на Android**
+A native, high-performance Android port of **LonaRPG** (RPG Maker VX Ace) built on top of **mkxp-z**. Designed as a stable, zero-overhead alternative to wrapper/emulator solutions like JoiPlay, delivering smooth **60 FPS** gameplay, native save thumbnails, and an ergonomic mobile-first touch interface.
 
-[![Platform](https://img.shields.io/badge/Platform-Android%20(arm64--v8a)-C22942?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Gercegoriginal/RedHoodsWoods-Android/releases)
-[![Engine](https://img.shields.io/badge/Engine-mkxp--z%20(RGSS3)-1A1013?style=for-the-badge)](https://github.com/mkxp-z/mkxp-z)
-[![Version](https://img.shields.io/badge/Version-1.0.0-4A2029?style=for-the-badge)](https://github.com/Gercegoriginal/RedHoodsWoods-Android/releases)
-[![Telegram](https://img.shields.io/badge/Telegram-%40gpvkr-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/gpvkr)
-
-</div>
+> **Disclaimer:** This repository contains only the Android engine wrapper, runtime patches, and touch UI. No copyrighted game assets are included — you must provide your own copy of LonaRPG.
 
 ---
 
-## 📖 О проекте
+## Is This a Full Native Port?
 
-**Red Hood's Woods** — мрачная сказочная RPG на движке **RPG Maker VX Ace**, перенесённая на Android с помощью нативного рантайма **mkxp-z** и кастомной оболочки, разработанной специально под стилистику игры.
-
-Порт собран в формате **«всё в одном APK»**: игровые ресурсы сжаты без заметной потери качества и вшиты прямо в установочный пакет — после установки не нужно вручную распаковывать кэш или настраивать пути.
-
-- **Разработчик порта:** [Gerceg](https://github.com/Gercegoriginal)
-- **Telegram-канал с портами и новостями:** [«Геймпад в кармане» (@gpvkr)](https://t.me/gpvkr)
-- **Идентификатор пакета:** `com.gerceg.redhoodswoods` *(устанавливается как отдельное приложение рядом с другими портами)*
+**Yes.** Unlike JoiPlay or PC emulators that translate instructions or wrap Windows runtimes with heavy overhead, this project runs the game engine **natively on Android**:
+* **Engine Core:** Compiled C++ **mkxp-z** using **SDL2** and hardware-accelerated **OpenGL ES** rendering.
+* **Scripting Runtime:** Embedded native **Ruby** interpreter executing RGSS3 scripts directly on ARM64 without emulation layers.
+* **Runtime Patching:** Non-invasive Ruby hooks (`lona_patch.rb`) loaded at startup to bypass Windows-only dependencies (DLLs/Win32API) while keeping original game files untouched.
 
 ---
 
-## ✨ Ключевые возможности
+## Key Features
 
-### 🎨 Фирменный лаунчер-хаб и интерфейс
-- **Единая бордово-чёрная тема:** стилизованный стартовый хаб, верхняя выдвижная шторка настроек внутри игры и кастомные диалоговые окна ошибок в стилистике *Red Hood's Woods*.
-- **Два режима запуска:** открытие лаунчера перед стартом или мгновенный запуск сразу в игру (все параметры остаются доступны в верхнем меню).
-- **Двуязычный интерфейс оболочки (RU / EN):** мгновенное переключение языка меню, настроек и подписей кнопок.
-- **Гибкое соотношение сторон:** режим **16:10** (умеренное расширение под современные экраны) или классический **4:3** (оригинальные пропорции RGSS3).
-- **Встроенный счётчик FPS:** отображение текущей частоты кадров в реальном времени в углу экрана.
-
-### 🎮 Три режима сенсорного управления
-1. **Авторский («Лесная тропа»)** — жестовое управление, созданное специально под *Red Hood's Woods*:
-   - **Путеводный компас (левая зона):** появляется в месте касания; плавное отклонение отвечает за спокойный шаг, а вытягивание пальца к внешнему алому ободку автоматически включает **бег (`Shift`)**.
-   - **Алый медальон (правый нижний угол):**
-     - *Короткий тап* — подтвердить / взаимодействовать (`Z` / `Enter`).
-     - *Свайп в сторону* — отмена / назад (`X` / `Esc`).
-     - *Удержание* — быстрая перемотка диалогов (`Ctrl`).
-   - **Тап по экрану:** взаимодействие и шаг в точку касания с алой визуальной рябью.
-   - **Верхний медальон (`ESC`):** быстрый вызов игрового меню и инвентаря.
-2. **Подвижный стик (Stick)** — виртуальный джойстик с классическим блоком кнопок действий (`OK`, `X`, `БЕГ`, `ПРОП`).
-3. **Крестовина (D-Pad)** — классическая 4-позиционная крестовина с поддержкой диагоналей.
-4. **Визуальный редактор кнопок:** настройка положения, размера, прозрачности и режима фиксации (залипания) каждой кнопки прямо поверх игры.
-
-### 💾 Работа с сохранениями и стабильность
-- **Менеджер сохранений:** импорт отдельных файлов `.rvdata2` и экспорт/отправка всех сохранений единым `.zip`-архивом через системный проводник Android.
-- **Экспорт диагностических логов:** выгрузка лога работы в `.txt` одним нажатием для быстрого разбора ошибок.
-- **Патч шрифтов и ввода текста:** автоматическая фильтрация неподдерживаемых спецсимволов (без пустых квадратиков `□`) и кастомное окно ввода имени с поддержкой кириллицы и латиницы.
+* **Stable 60 FPS Performance:** Direct OpenGL ES rendering with minimal CPU overhead and zero artificial frame-pacing stutters.
+* **Custom Mobile Touch Overlay:**
+  * Dark & Gold vector-rendered controls with custom icons for every action (`Z`, `X`, `SHIFT`, `CTRL`, `ALT`, `A`, `S`, `D`, `Q`, `W`).
+  * **Movable Skill Folder:** A dedicated folder button that expands/collapses a secondary skill bar (`F`, `E`, `R`, `SPACE`) so all 9 skill slots stay accessible without cluttering the screen.
+  * **Full Layout Editor:** Drag, resize, and adjust button opacity down to **10%** (with proportional alpha scaling).
+  * Switchable Analog Stick and styled D-Pad modes.
+* **Native Save System & Thumbnails:** Generates and displays real PNG save previews inside the in-game Save/Load menu without crashing.
+* **Localized Settings Menu:** Translates previously unlocalized internal engine/INI keys (`GamePlay`, `GameOptions`, `CACHE`, `Screen Size`, etc.) into Russian and English on the fly.
+* **Mod Crash Protection:** Safely catches exceptions during mod script loading so a broken mod won't crash the entire app on boot.
 
 ---
 
-## 🕹️ Схема управления (Авторский режим)
+## Under the Hood: Technical Fixes & Workarounds
 
-| Жест / Элемент | Зона экрана | Действие в игре | Эквивалент клавиши |
-| :--- | :--- | :--- | :--- |
-| **Касание и удержание** | Левая половина | Передвижение шагом | `↑` `↓` `←` `→` |
-| **Отведение к внешнему ободку** | Левая половина | Автоматический бег | `Shift` + стрелки |
-| **Короткий тап по медальону (`✦`)** | Правый нижний угол | Подтвердить / говорить / осмотреть | `Z` / `Enter` |
-| **Свайп от медальона (`↩`)** | Правый нижний угол | Отмена / закрыть окно | `X` / `Esc` |
-| **Удержание медальона (`⏩`)** | Правый нижний угол | Быстрый пропуск диалогов | `Ctrl` |
-| **Тап по кнопке `ESC`** | Правый верхний угол | Открыть меню / инвентарь | `Esc` |
-| **Тап по игровой области** | Центр экрана | Взаимодействие в точке касания | Сенсорный курсор |
+Porting LonaRPG (which relies heavily on Windows-specific RGSS3 hacks) to Android required several targeted solutions:
 
----
+1. **Zero-Lag Hook Architecture (`Module#prepend`):**
+   * *Problem:* Global `TracePoint` hooks on `eval` or `:end` caused severe menu input lag and `FrozenError (can't modify frozen NilClass)` crashes during dynamic script loading, while overriding `Kernel#eval` broke `FileGetter` context visibility.
+   * *Solution:* Replaced `TracePoint` with lightweight `Module#prepend` hooks attached via `rgss_main` and `Graphics.singleton_class` (surviving downstream overrides by `4000_Mouse_Support.rb` and `60_FullScreenPlus.rb`). Hooks self-deactivate once applied — **0 FPS impact**.
 
-## 📲 Установка и первый запуск
+2. **Native PNG Save Previews & PhysFS Cache Sync:**
+   * *Problem:* LonaRPG uses Windows-only DLL calls (`Bitmap#export` / `Win32API`) to save `UserData/SaveXX.png`. On Android, either the file wasn't created, or `mkxp-z`'s PhysFS virtual filesystem cache didn't see newly written files on disk, causing `No such file or directory - UserData/SaveXX.png` crashes on subsequent saves.
+   * *Solution:* Implemented a pure-Ruby/Zlib PNG encoder (`LonaPngWriter`) using `SceneManager.background_bitmap` / `Graphics.snap_to_bitmap`, followed by `System.reload_cache` to sync PhysFS. Added a fail-safe `Cache.savefile_bitmap` fallback to `SaveNotFound.png` for imported saves without thumbnails.
 
-1. Скачайте актуальный файл **`RedHoodsWoods-v1.0.0.apk`** из раздела [Releases](https://github.com/Gercegoriginal/RedHoodsWoods-Android/releases).
-2. Разрешите установку из неизвестных источников и установите APK на устройство Android (`arm64-v8a`).
-3. При первом запуске лаунчер автоматически распакует встроенные ресурсы игры во внутреннее хранилище приложения и предложит выбрать удобный режим старта.
-
-> **Совет:** если вы обновляете тестовую сборку поверх старой версии, перед установкой рекомендуется удалить предыдущий тестовый APK или очистить данные приложения, чтобы распаковались актуальные ресурсы.
+3. **Settings Menu Localization:**
+   * *Problem:* Internal options in `122_Scene_TitleOption.rb` are hardcoded strings passed to the parent `OptionMenu#buildOptions` (`118_OptionMenu.rb`).
+   * *Solution:* Prepended `OptionMenu#buildOptions` to dynamically translate labels based on `$lang` / `$LonaINI` without modifying original game scripts.
 
 ---
 
-## 🛠️ Техническая база и сборка
+## Roadmap
 
-- **Рантайм:** `mkxp-z` (SDL2 + Ruby RGSS3) с предзагружаемым Ruby-патчем (`blacksouls_patch.rb`), отвечающим за подсчёт FPS, управление соотношением сторон, сенсорную навигацию в меню и очистку текста.
-- **Оптимизация ресурсов:** графические ассеты сжаты через `pngquant`, аудиодорожки и звуковые эффекты перекодированы в `OGG Vorbis` через `ffmpeg`, что позволило уместить игру в компактный автономный APK без потери качества картинки и звука.
-- **Сборка APK:** Gradle + Android SDK 36 (Java 21) с автоматической сборкой базового бинарника через GitHub Actions и последующей упаковкой `assets/rhw_game.zip` без сжатия (`zip -0`) для быстрого чтения ресурсов.
-
----
-
-## 🙏 Благодарности
-
-- Команде **[mkxp-z](https://github.com/mkxp-z/mkxp-z)** за открытый кроссплатформенный движок для игр на RPG Maker XP / VX / VX Ace.
-- Авторам оригинальной **Red Hood's Woods** и команде локализации.
-- Подписчикам канала **[«Геймпад в кармане»](https://t.me/gpvkr)** за тестирование и обратную связь.
+- [x] **Phase 1 — Core Stability & UI:** Native `mkxp-z` build, zero-lag runtime hooks, native PNG save previews, movable Skill Folder (`F/E/R/SP`), 10% opacity support, full Russian settings localization.
+- [ ] **Phase 2 — Mod & Save Manager:** Universal mod installer (`.zip` / `.7z` / `.rar`) with dependency validation, plus smart Save Import/Export supporting both raw `.rvdata2` files and archives.
