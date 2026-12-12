@@ -256,7 +256,7 @@ public class BsHubActivity extends Activity {
 
         TextView achBtn = makeMenuButton("Достижения", false);
         achBtn.setOnClickListener(v -> showAchievementsDialog());
-        menuCol.addView(achBtn, menuLp(8));
+        sidebar.addView(achBtn, menuLp(8));
 
         TextView settingsBtn = makeMenuButton("Настройки", false);
         settingsBtn.setOnClickListener(v -> showSettingsDialog());
