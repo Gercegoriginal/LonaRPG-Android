@@ -861,6 +861,8 @@ struct PostFxRenderer {
         prog = gl.CreateProgram();
         gl.AttachShader(prog, vs);
         gl.AttachShader(prog, fs);
+        gl.BindAttribLocation(prog, 0, "a_pos");
+        gl.BindAttribLocation(prog, 1, "a_uv");
         gl.LinkProgram(prog);
         gl.DeleteShader(vs);
         gl.DeleteShader(fs);
@@ -869,8 +871,8 @@ struct PostFxRenderer {
         gl.GetProgramiv(prog, GL_LINK_STATUS, &ok);
         if (!ok) { gl.DeleteProgram(prog); prog = 0; mode = 0; return; }
 
-        aPos = gl.GetAttribLocation(prog, "a_pos");
-        aUv = gl.GetAttribLocation(prog, "a_uv");
+        aPos = 0;
+        aUv = 1;
         uTex = gl.GetUniformLocation(prog, "u_tex");
         uTexSize = gl.GetUniformLocation(prog, "u_texSize");
         uOutSize = gl.GetUniformLocation(prog, "u_outSize");
@@ -895,8 +897,9 @@ struct PostFxRenderer {
 
         GLint prevProg = 0, prevBuf = 0, prevTex = 0, prevFbo = 0;
         GLint prevVp[4] = {0, 0, 0, 0};
-        GLboolean prevScissor = gl.IsEnabled(GL_SCISSOR_TEST);
-        GLboolean prevBlend = gl.IsEnabled(GL_BLEND);
+        GLint prevScissor = 0, prevBlend = 0;
+        gl.GetIntegerv(GL_SCISSOR_TEST, &prevScissor);
+        gl.GetIntegerv(GL_BLEND, &prevBlend);
 
         gl.GetIntegerv(GL_CURRENT_PROGRAM, &prevProg);
         gl.GetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevBuf);
@@ -929,7 +932,12 @@ struct PostFxRenderer {
         gl.EnableVertexAttribArray(aUv);
         gl.VertexAttribPointer(aPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void *)0);
         gl.VertexAttribPointer(aUv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void *)(2 * sizeof(float)));
-        gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        GLint prevEbo = 0;
+        gl.GetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &prevEbo);
+        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+        static const GLushort idx[6] = {0, 1, 2, 2, 1, 3};
+        gl.DrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, idx);
+        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, prevEbo);
         gl.DisableVertexAttribArray(aPos);
         gl.DisableVertexAttribArray(aUv);
 
