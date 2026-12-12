@@ -100,6 +100,18 @@ public final class LonaModSaveManager {
         }
     }
 
+    private static File resolveCaseInsensitive(File parent, String name) {
+        File exact = new File(parent, name);
+        if (exact.exists()) return exact;
+        File[] list = parent.listFiles();
+        if (list != null) {
+            for (File f : list) {
+                if (f.getName().equalsIgnoreCase(name)) return f;
+            }
+        }
+        return exact;
+    }
+
     private static void copyDirRecursive(File src, File dst) throws IOException {
         if (src.isDirectory()) {
             if (!dst.exists()) dst.mkdirs();
@@ -107,7 +119,7 @@ public final class LonaModSaveManager {
             if (children != null) {
                 for (File c : children) {
                     if ("__MACOSX".equals(c.getName()) || ".DS_Store".equals(c.getName())) continue;
-                    copyDirRecursive(c, new File(dst, c.getName()));
+                    copyDirRecursive(c, resolveCaseInsensitive(dst, c.getName()));
                 }
             }
         } else {
@@ -345,8 +357,7 @@ public final class LonaModSaveManager {
                     folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
                     if (folderName.isEmpty()) folderName = stripExt(fileName);
 
-                    File target = new File(modsDir, folderName);
-                    if (target.exists()) deleteRecursive(target);
+                    File target = resolveCaseInsensitive(modsDir, folderName);
                     copyDirRecursive(root, target);
                     installedDirs.add(target);
                 setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
@@ -359,8 +370,7 @@ public final class LonaModSaveManager {
                 folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
                 if (folderName.isEmpty()) folderName = "Mod_" + System.currentTimeMillis();
 
-                File target = new File(modsDir, folderName);
-                if (target.exists()) deleteRecursive(target);
+                File target = resolveCaseInsensitive(modsDir, folderName);
                 copyDirRecursive(payload, target);
                 installedDirs.add(target);
                 setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);

@@ -738,6 +738,27 @@ module LonaModManagerPrepend
   end
 end
 
+# Сортировка Dir.glob / Dir[] по алфавиту (как на Windows), чтобы скрипты внутри модов грузились в нужном порядке
+module LonaDirSortPrepend
+  def glob(*args, **kwargs, &block)
+    res = kwargs.empty? ? super(*args) : super(*args, **kwargs)
+    res.sort_by! { |s| s.to_s.downcase } if res.is_a?(Array)
+    if block
+      res.each(&block) if res.is_a?(Array)
+      nil
+    else
+      res
+    end
+  end
+
+  def [](*args, **kwargs)
+    res = kwargs.empty? ? super(*args) : super(*args, **kwargs)
+    res.sort_by! { |s| s.to_s.downcase } if res.is_a?(Array)
+    res
+  end
+end
+Dir.singleton_class.prepend(LonaDirSortPrepend) if defined?(Dir) && !Dir.singleton_class.ancestors.include?(LonaDirSortPrepend)
+
 module LonaSafeHooks
   @mod_patched = false
   @mm_patched = false
