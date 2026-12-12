@@ -281,10 +281,10 @@ public class MainActivity extends SDLActivity
             com.hatkid.mkxpz.ui.BsPrefs.clearTap(this);
             conf.put("fixedAspectRatio", true);
             conf.put("solidFonts", false);
-            int upMode = com.hatkid.mkxpz.ui.BsPrefs.getUpscaleMode(this);
-            conf.put("smoothScaling", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SMOOTH);
-            conf.put("integerScalingActive", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_INTEGER);
-            conf.put("integerScalingLastMile", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP);
+        try {
+            android.system.Os.setenv("MKXPZ_SHADER_MODE",
+                    String.valueOf(com.hatkid.mkxpz.ui.BsPrefs.getShaderMode(this)), true);
+        } catch (Throwable ignored) {}
             File bsPatch = extractAsset("patches/lona_patch.rb", "patch_lona.rb");
         extractAsset("patches/CryptoWallet.png", "CryptoWallet.png");
             if (bsPatch != null)

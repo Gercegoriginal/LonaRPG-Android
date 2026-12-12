@@ -1156,12 +1156,12 @@ public class BsHubActivity extends Activity {
         LinearLayout footer = makeFooterRow();
         final AlertDialog[] ref = new AlertDialog[1];
 
-        // Выбор режима апскейлинга (циклический клик по 4 режимам)
-        TextView upRow = makeDialogRow("Апскейлинг: " + BsPrefs.getUpscaleModeLabel(this), true);
+        // Выбор опционального GLSL-шейдера (4 режима)
+        TextView upRow = makeDialogRow("Шейдер: " + BsPrefs.getShaderModeLabel(this), true);
         upRow.setOnClickListener(v -> {
-            int next = (BsPrefs.getUpscaleMode(this) + 1) % 4;
-            BsPrefs.setUpscaleMode(this, next);
-            upRow.setText("Апскейлинг: " + BsPrefs.getUpscaleModeLabel(this));
+            int next = (BsPrefs.getShaderMode(this) + 1) % 4;
+            BsPrefs.setShaderMode(this, next);
+            upRow.setText("Шейдер: " + BsPrefs.getShaderModeLabel(this));
         });
         body.addView(upRow);
 

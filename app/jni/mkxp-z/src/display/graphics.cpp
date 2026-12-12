@@ -770,6 +770,182 @@ private:
     }
 };
 
+
+namespace {
+struct PostFxRenderer {
+    bool initialized = false;
+    int mode = 0;
+    GLuint prog = 0;
+    GLuint vbo = 0;
+    GLint aPos = -1, aUv = -1;
+    GLint uTex = -1, uTexSize = -1, uOutSize = -1, uMode = -1;
+
+    static GLuint compile(GLenum type, const char *src) {
+        GLuint s = gl.CreateShader(type);
+        gl.ShaderSource(s, 1, &src, nullptr);
+        gl.CompileShader(s);
+        GLint ok = 0;
+        gl.GetShaderiv(s, GL_COMPILE_STATUS, &ok);
+        if (!ok) { gl.DeleteShader(s); return 0; }
+        return s;
+    }
+
+    void init() {
+        initialized = true;
+        const char *env = std::getenv("MKXPZ_SHADER_MODE");
+        mode = env ? std::atoi(env) : 0;
+        if (mode <= 0 || mode > 3) { mode = 0; return; }
+
+        const char *vsrc =
+            "attribute vec2 a_pos;\n"
+            "attribute vec2 a_uv;\n"
+            "varying vec2 v_uv;\n"
+            "void main() {\n"
+            "  v_uv = a_uv;\n"
+            "  gl_Position = vec4(a_pos, 0.0, 1.0);\n"
+            "}\n";
+
+        const char *fsrc =
+            "#ifdef GL_ES\n"
+            "precision mediump float;\n"
+            "#endif\n"
+            "uniform sampler2D u_tex;\n"
+            "uniform vec2 u_texSize;\n"
+            "uniform vec2 u_outSize;\n"
+            "uniform int u_mode;\n"
+            "varying vec2 v_uv;\n"
+            "void main() {\n"
+            "  vec2 px = 1.0 / max(u_texSize, vec2(1.0));\n"
+            "  if (u_mode == 1) {\n"
+            "    // CAS Sharpen\n"
+            "    vec3 c = texture2D(u_tex, v_uv).rgb;\n"
+            "    vec3 n = texture2D(u_tex, v_uv + vec2(0.0, -px.y)).rgb;\n"
+            "    vec3 s = texture2D(u_tex, v_uv + vec2(0.0,  px.y)).rgb;\n"
+            "    vec3 w = texture2D(u_tex, v_uv + vec2(-px.x, 0.0)).rgb;\n"
+            "    vec3 e = texture2D(u_tex, v_uv + vec2( px.x, 0.0)).rgb;\n"
+            "    vec3 mn = min(c, min(min(n, s), min(w, e)));\n"
+            "    vec3 mx = max(c, max(max(n, s), max(w, e)));\n"
+            "    vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(0.001)), 0.0, 1.0);\n"
+            "    vec3 wt = sqrt(amp) * -0.16;\n"
+            "    vec3 res = (c + (n + s + w + e) * wt) / (1.0 + 4.0 * wt);\n"
+            "    gl_FragColor = vec4(clamp(res, 0.0, 1.0), 1.0);\n"
+            "  } else if (u_mode == 2) {\n"
+            "    // Pixel Smooth (Sharp-Bilinear AA)\n"
+            "    vec2 texel = v_uv * u_texSize;\n"
+            "    vec2 fl = floor(texel);\n"
+            "    vec2 fr = texel - fl;\n"
+            "    vec2 scale = max(floor(u_outSize / max(u_texSize, vec2(1.0))), vec2(1.0));\n"
+            "    vec2 region = 0.5 - 0.5 / scale;\n"
+            "    vec2 center = fr - 0.5;\n"
+            "    vec2 f = (center - clamp(center, -region, region)) * scale + 0.5;\n"
+            "    vec2 uv = (fl + f) / u_texSize;\n"
+            "    gl_FragColor = texture2D(u_tex, uv);\n"
+            "  } else {\n"
+            "    // CRT Scanlines + subtle vignette\n"
+            "    vec3 col = texture2D(u_tex, v_uv).rgb;\n"
+            "    float scan = 0.90 + 0.10 * sin(v_uv.y * u_texSize.y * 6.2831853);\n"
+            "    vec2 d = v_uv - 0.5;\n"
+            "    float vig = clamp(1.0 - dot(d, d) * 0.45, 0.72, 1.0);\n"
+            "    gl_FragColor = vec4(col * scan * vig * 1.06, 1.0);\n"
+            "  }\n"
+            "}\n";
+
+        GLuint vs = compile(GL_VERTEX_SHADER, vsrc);
+        GLuint fs = compile(GL_FRAGMENT_SHADER, fsrc);
+        if (!vs || !fs) {
+            if (vs) gl.DeleteShader(vs);
+            if (fs) gl.DeleteShader(fs);
+            mode = 0;
+            return;
+        }
+        prog = gl.CreateProgram();
+        gl.AttachShader(prog, vs);
+        gl.AttachShader(prog, fs);
+        gl.LinkProgram(prog);
+        gl.DeleteShader(vs);
+        gl.DeleteShader(fs);
+
+        GLint ok = 0;
+        gl.GetProgramiv(prog, GL_LINK_STATUS, &ok);
+        if (!ok) { gl.DeleteProgram(prog); prog = 0; mode = 0; return; }
+
+        aPos = gl.GetAttribLocation(prog, "a_pos");
+        aUv = gl.GetAttribLocation(prog, "a_uv");
+        uTex = gl.GetUniformLocation(prog, "u_tex");
+        uTexSize = gl.GetUniformLocation(prog, "u_texSize");
+        uOutSize = gl.GetUniformLocation(prog, "u_outSize");
+        uMode = gl.GetUniformLocation(prog, "u_mode");
+
+        const float verts[16] = {
+            -1.f, -1.f,  0.f, 1.f,
+             1.f, -1.f,  1.f, 1.f,
+            -1.f,  1.f,  0.f, 0.f,
+             1.f,  1.f,  1.f, 0.f
+        };
+        gl.GenBuffers(1, &vbo);
+        gl.BindBuffer(GL_ARRAY_BUFFER, vbo);
+        gl.BufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
+        gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
+    bool render(GLuint texId, const Vec2i &srcSize, const Vec2i &winSize,
+                const Vec2i &scOffset, const Vec2i &scSize) {
+        if (!initialized) init();
+        if (mode == 0 || prog == 0) return false;
+
+        GLint prevProg = 0, prevBuf = 0, prevTex = 0, prevFbo = 0;
+        GLint prevVp[4] = {0, 0, 0, 0};
+        GLboolean prevScissor = gl.IsEnabled(GL_SCISSOR_TEST);
+        GLboolean prevBlend = gl.IsEnabled(GL_BLEND);
+
+        gl.GetIntegerv(GL_CURRENT_PROGRAM, &prevProg);
+        gl.GetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevBuf);
+        gl.GetIntegerv(GL_TEXTURE_BINDING_2D, &prevTex);
+        gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+        gl.GetIntegerv(GL_VIEWPORT, prevVp);
+
+        gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (prevScissor) gl.Disable(GL_SCISSOR_TEST);
+        if (prevBlend) gl.Disable(GL_BLEND);
+
+        gl.Viewport(0, 0, winSize.x, winSize.y);
+        gl.ClearColor(0.f, 0.f, 0.f, 1.f);
+        gl.Clear(GL_COLOR_BUFFER_BIT);
+
+        gl.Viewport(scOffset.x, scOffset.y, scSize.x, scSize.y);
+        gl.UseProgram(prog);
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, texId);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+        gl.Uniform1i(uTex, 0);
+        gl.Uniform2f(uTexSize, (float)srcSize.x, (float)srcSize.y);
+        gl.Uniform2f(uOutSize, (float)scSize.x, (float)scSize.y);
+        gl.Uniform1i(uMode, mode);
+
+        gl.BindBuffer(GL_ARRAY_BUFFER, vbo);
+        gl.EnableVertexAttribArray(aPos);
+        gl.EnableVertexAttribArray(aUv);
+        gl.VertexAttribPointer(aPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void *)0);
+        gl.VertexAttribPointer(aUv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void *)(2 * sizeof(float)));
+        gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        gl.DisableVertexAttribArray(aPos);
+        gl.DisableVertexAttribArray(aUv);
+
+        gl.BindBuffer(GL_ARRAY_BUFFER, prevBuf);
+        gl.BindTexture(GL_TEXTURE_2D, prevTex);
+        gl.UseProgram(prevProg);
+        gl.BindFramebuffer(GL_FRAMEBUFFER, prevFbo);
+        gl.Viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+        if (prevScissor) gl.Enable(GL_SCISSOR_TEST);
+        if (prevBlend) gl.Enable(GL_BLEND);
+        return true;
+    }
+};
+static PostFxRenderer gPostFx;
+} // namespace
+
 struct GraphicsPrivate {
     /* Screen resolution, ie. the resolution at which
      * RGSS renders at (settable with Graphics.resize_screen).
@@ -1059,6 +1235,11 @@ struct GraphicsPrivate {
             GLMeta::blitEnd();
         }
         
+        if (gPostFx.render(screen.getPP().frontBuffer().tex.gl, scRes, winSize, scOffset, scSize)) {
+            swapGLBuffer();
+            return;
+        }
+
         GLMeta::blitBeginScreen(winSize);
         //GLMeta::blitSource(screen.getPP().frontBuffer());
         

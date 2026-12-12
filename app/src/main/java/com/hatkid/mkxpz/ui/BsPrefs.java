@@ -171,43 +171,28 @@ public final class BsPrefs
         write(ctx, o);
     }
 
-    public static final int UPSCALE_NEAREST = 0;
-    public static final int UPSCALE_SHARP   = 1;
-    public static final int UPSCALE_SMOOTH  = 2;
-    public static final int UPSCALE_INTEGER = 3;
+    public static final int SHADER_OFF    = 0;
+    public static final int SHADER_CAS    = 1;
+    public static final int SHADER_SMOOTH = 2;
+    public static final int SHADER_CRT    = 3;
 
-    public static int getUpscaleMode(Context ctx) {
-        JSONObject o = read(ctx);
-        if (o.has("upscale_mode")) return o.optInt("upscale_mode", UPSCALE_SHARP);
-        return o.optBoolean("smooth_scaling", false) ? UPSCALE_SMOOTH : UPSCALE_SHARP;
+    public static int getShaderMode(Context ctx) {
+        return read(ctx).optInt("shader_mode", SHADER_OFF);
     }
 
-    public static void setUpscaleMode(Context ctx, int mode) {
-        JSONObject o = read(ctx);
-        try {
-            o.put("upscale_mode", mode);
-            o.put("smooth_scaling", mode == UPSCALE_SHARP || mode == UPSCALE_SMOOTH);
-        } catch (Exception ignored) {}
+    public static void setShaderMode(Context ctx, int mode) {
+        org.json.JSONObject o = read(ctx);
+        try { o.put("shader_mode", mode); } catch (Exception ignored) {}
         write(ctx, o);
     }
 
-    public static String getUpscaleModeLabel(Context ctx) {
-        switch (getUpscaleMode(ctx)) {
-            case UPSCALE_NEAREST: return "Пиксельный (Nearest)";
-            case UPSCALE_SMOOTH:  return "Сглаживание (Bilinear)";
-            case UPSCALE_INTEGER: return "Pixel Perfect (Кратный)";
-            case UPSCALE_SHARP:
-            default:              return "Sharp (Чёткий)";
+    public static String getShaderModeLabel(Context ctx) {
+        switch (getShaderMode(ctx)) {
+            case SHADER_CAS:    return "CAS Sharpen (Резкость)";
+            case SHADER_SMOOTH: return "Pixel Smooth (Сглаживание)";
+            case SHADER_CRT:    return "CRT Scanlines (Ретро)";
+            case SHADER_OFF:
+            default:            return "Выкл";
         }
-    }
-
-    public static int getUpscaleHeight(Context ctx) {
-        return read(ctx).optInt("upscale_h", 720);
-    }
-
-    public static void setUpscaleHeight(Context ctx, int h) {
-        JSONObject o = read(ctx);
-        try { o.put("upscale_h", h); } catch (Exception ignored) {}
-        write(ctx, o);
     }
 }
