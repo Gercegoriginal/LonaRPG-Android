@@ -425,7 +425,12 @@ module LonaFpsMeter
     return if @screen_patched
     return unless defined?(Graphics) && Graphics.respond_to?(:fullscreen_mode)
     Graphics.singleton_class.prepend(LonaScreenPrepend) unless Graphics.singleton_class.ancestors.include?(LonaScreenPrepend)
-    @screen_patched = true
+    if defined?($LonaINI) && $LonaINI
+      on = ($LonaINI["Screen"]["Fullscreen"].to_i == 1)
+      Graphics.apply_android_fullscreen(on)
+      Graphics.apply_android_res
+      @screen_patched = true
+    end
   rescue StandardError, FrozenError
     nil
   end
