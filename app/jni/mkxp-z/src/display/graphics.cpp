@@ -882,12 +882,8 @@ struct GraphicsPrivate {
         scSize = winSize;
 
         if (!fixedAspectRatio) {
-            int targetW = (int)((float)winSize.y * 1.60f);
-            if (targetW > winSize.x) targetW = winSize.x;
-            scSize.x = targetW;
-            scSize.y = winSize.y;
-            scOffset.x = (winSize.x - scSize.x) / 2;
-            scOffset.y = 0;
+            scSize = winSize;
+            scOffset = Vec2i(0, 0);
             return;
         }
 

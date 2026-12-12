@@ -770,12 +770,40 @@ end
 Dir.singleton_class.prepend(LonaDirSortPrepend) if defined?(Dir) && !Dir.singleton_class.ancestors.include?(LonaDirSortPrepend)
 
 
-# Живое управление полным экраном и размером экрана из меню настроек LonaRPG
+# Живое управление полным экраном, сглаживанием и разрешением из меню настроек LonaRPG
 module LonaScreenPrepend
+  ANDROID_RES_LIST = [
+    [640, 360],
+    [1280, 720],
+    [1920, 1080],
+    [2560, 1440]
+  ]
+
+  def android_res_index
+    if @android_res_idx.nil?
+      saved = (defined?($LonaINI) && $LonaINI) ? $LonaINI["Screen"]["AndroidResIdx"].to_i : 2
+      @android_res_idx = saved.clamp(0, ANDROID_RES_LIST.length - 1)
+    end
+    @android_res_idx
+  end
+
   def apply_android_fullscreen(on)
     if Graphics.respond_to?(:fixed_aspect_ratio=)
-      # ON -> во весь экран (без ограничения пропорций), OFF -> с сохранением пропорций
       Graphics.fixed_aspect_ratio = !on
+    end
+  rescue Exception
+    nil
+  end
+
+  def apply_android_res
+    idx = android_res_index
+    if Graphics.respond_to?(:smooth_scaling=)
+      # 640x360 -> чёткие пиксели, 1280x720 / 1920x1080 / 2560x1440 -> сглаженный апскейл
+      Graphics.smooth_scaling = (idx >= 1)
+    end
+    if defined?($LonaINI) && $LonaINI
+      $LonaINI["Screen"]["AndroidResIdx"] = idx
+      $LonaINI.save rescue nil
     end
   rescue Exception
     nil
@@ -801,19 +829,29 @@ module LonaScreenPrepend
     res = super(*args)
     on = (defined?($LonaINI) && $LonaINI && $LonaINI["Screen"]["Fullscreen"].to_i == 1)
     apply_android_fullscreen(on)
+    apply_android_res
     res
   rescue Exception
     nil
   end
 
-  def toggle_ratio(*args)
-    res = super(*args)
-    if Graphics.respond_to?(:smooth_scaling=)
-      Graphics.smooth_scaling = false
-    end
-    res
+  def toggle_ratio(val = 1)
+    @android_res_idx = (android_res_index + val.to_i) % ANDROID_RES_LIST.length
+    apply_android_res
+    @android_res_idx + 1
   rescue Exception
-    nil
+    1
+  end
+
+  def getScaleTextHalf
+    w, h = ANDROID_RES_LIST[android_res_index]
+    "#{w}x#{h}"
+  rescue Exception
+    "1920x1080"
+  end
+
+  def getScaleTextFull
+    getScaleTextHalf
   end
 end
 
