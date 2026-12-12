@@ -617,6 +617,77 @@ module LonaPngWriter
   end
 end
 
+
+module LonaOptionsPrepend
+  def buildOptions(sym, name, *rest)
+    super(sym, LonaOptionsTranslator.translate_label(name), *rest)
+  end
+end
+
+module LonaModPrepend
+  def load_scripts(*args)
+    super(*args)
+  rescue Exception => e
+    msg = "[#{@id || @name}] #{e.class}: #{e.message}"
+    self.error = msg rescue (@error = msg; @enabled = false)
+    @loaded = false
+    false
+  end
+end
+
+module LonaDataManagerPrepend
+  def make_save_screenshot(index)
+    path = make_filename_screenshot(index)
+    bmp = Bitmap.new(264, 160)
+    begin
+      bg = (defined?(SceneManager) && SceneManager.respond_to?(:background_bitmap)) ? SceneManager.background_bitmap : nil
+      if bg && !bg.disposed?
+        xo = [0, (bg.width - bmp.width) / 2].max
+        yo = [0, (bg.height - bmp.height) / 2].max
+        bmp.blt(0, 0, bg, Rect.new(xo, yo, bmp.width, bmp.height))
+      else
+        snap = Graphics.snap_to_bitmap rescue nil
+        if snap && !snap.disposed?
+          xo = [0, (snap.width - bmp.width) / 2].max
+          yo = [0, (snap.height - bmp.height) / 2].max
+          bmp.blt(0, 0, snap, Rect.new(xo, yo, bmp.width, bmp.height))
+          snap.dispose rescue nil
+        end
+      end
+      ok = LonaPngWriter.export_bitmap(bmp, path)
+      unless ok
+        bmp.export(path) rescue nil
+      end
+    ensure
+      bmp.dispose rescue nil
+    end
+    System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+  rescue Exception
+    super(index) rescue nil
+    System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+  end
+end
+
+module LonaCachePrepend
+  def savefile_bitmap(path)
+    begin
+      super(path)
+    rescue Exception
+      System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
+      @cache_savefile_bitmap.delete(path) if @cache_savefile_bitmap
+      begin
+        super(path)
+      rescue Exception
+        begin
+          Bitmap.new("Graphics/System/SaveNotFound.png")
+        rescue Exception
+          Bitmap.new(1, 1)
+        end
+      end
+    end
+  end
+end
+
 module LonaSafeHooks
   @mod_patched = false
   @opt_patched = false
@@ -640,20 +711,8 @@ module LonaSafeHooks
     return unless Object.const_defined?(:Mod)
     mod_cls = Object.const_get(:Mod)
     return unless safe_class?(mod_cls)
-    return unless mod_cls.method_defined?(:load_scripts)
-    return if mod_cls.method_defined?(:lona_safe_orig_load_scripts)
-
-    mod_cls.class_eval do
-      alias lona_safe_orig_load_scripts load_scripts
-      def load_scripts(*args)
-        lona_safe_orig_load_scripts(*args)
-      rescue Exception => e
-        msg = "[#{@id || @name}] #{e.class}: #{e.message}"
-        self.error = msg rescue (@error = msg; @enabled = false)
-        @loaded = false
-        false
-      end
-    end
+    return unless mod_cls.method_defined?(:load_scripts) || mod_cls.private_method_defined?(:load_scripts)
+    mod_cls.prepend(LonaModPrepend) unless mod_cls.ancestors.include?(LonaModPrepend)
     @mod_patched = true
   rescue StandardError, FrozenError
     nil
@@ -661,19 +720,11 @@ module LonaSafeHooks
 
   def self.try_patch_options
     return if @opt_patched
-    target_sym = Object.const_defined?(:Scene_TitleOptions) ? :Scene_TitleOptions : (Object.const_defined?(:Scene_TitleOption) ? :Scene_TitleOption : nil)
-    return unless target_sym
-    opt_cls = Object.const_get(target_sym)
+    return unless Object.const_defined?(:Scene_TitleOptions)
+    opt_cls = Object.const_get(:Scene_TitleOptions)
     return unless safe_class?(opt_cls)
-    return unless opt_cls.method_defined?(:buildOptions)
-    return if opt_cls.method_defined?(:lona_tr_orig_buildOptions)
-
-    opt_cls.class_eval do
-      alias lona_tr_orig_buildOptions buildOptions
-      def buildOptions(sym, name, *rest)
-        lona_tr_orig_buildOptions(sym, LonaOptionsTranslator.translate_label(name), *rest)
-      end
-    end
+    return unless opt_cls.method_defined?(:buildOptions) || opt_cls.private_method_defined?(:buildOptions)
+    opt_cls.prepend(LonaOptionsPrepend) unless opt_cls.ancestors.include?(LonaOptionsPrepend)
     @opt_patched = true
   rescue StandardError, FrozenError
     nil
@@ -685,48 +736,8 @@ module LonaSafeHooks
     dm = Object.const_get(:DataManager)
     cc = Object.const_get(:Cache)
     return unless dm.respond_to?(:make_save_screenshot) && cc.respond_to?(:savefile_bitmap)
-
-    unless dm.respond_to?(:lona_orig_make_save_screenshot)
-      dm.singleton_class.class_eval do
-        alias lona_orig_make_save_screenshot make_save_screenshot
-        def make_save_screenshot(index)
-          path = make_filename_screenshot(index)
-          bmp = Graphics.snap_to_bitmap rescue nil
-          ok = false
-          if bmp
-            ok = LonaPngWriter.export_bitmap(bmp, path)
-            bmp.dispose rescue nil
-          end
-          unless ok
-            lona_orig_make_save_screenshot(index) rescue nil
-            System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
-          end
-        end
-      end
-    end
-
-    unless cc.respond_to?(:lona_orig_savefile_bitmap)
-      cc.singleton_class.class_eval do
-        alias lona_orig_savefile_bitmap savefile_bitmap
-        def savefile_bitmap(path)
-          begin
-            lona_orig_savefile_bitmap(path)
-          rescue Exception
-            System.reload_cache if defined?(System) && System.respond_to?(:reload_cache)
-            begin
-              @cache_savefile_bitmap.delete(path) if @cache_savefile_bitmap
-              lona_orig_savefile_bitmap(path)
-            rescue Exception
-              begin
-                Bitmap.new("Graphics/System/SaveNotFound.png")
-              rescue Exception
-                Bitmap.new(1, 1)
-              end
-            end
-          end
-        end
-      end
-    end
+    dm.singleton_class.prepend(LonaDataManagerPrepend) unless dm.singleton_class.ancestors.include?(LonaDataManagerPrepend)
+    cc.singleton_class.prepend(LonaCachePrepend) unless cc.singleton_class.ancestors.include?(LonaCachePrepend)
     @save_patched = true
   rescue StandardError, FrozenError
     nil
@@ -739,16 +750,22 @@ module LonaSafeHooks
   end
 end
 
-if defined?(Graphics) && Graphics.respond_to?(:update) && !Graphics.respond_to?(:lona_orig_update)
-  module Graphics
-    class << self
-      alias lona_orig_update update
-      def update(*args, &block)
-        LonaSafeHooks.tick unless LonaSafeHooks.all_done?
-        lona_orig_update(*args, &block)
-      end
-    end
+# 1) Хук через rgss_main: срабатывает ровно один раз, когда ВСЕ скрипты игры уже загружены
+module LonaRgssMainPrepend
+  def rgss_main(&block)
+    LonaSafeHooks.tick
+    super(&block)
   end
 end
+Kernel.prepend(LonaRgssMainPrepend) if defined?(Kernel) && (Kernel.method_defined?(:rgss_main) || Kernel.private_method_defined?(:rgss_main))
+
+# 2) Страховка через prepend на Graphics.singleton_class (не сносится перезаписью def self.update)
+module LonaGraphicsPrepend
+  def update(*args, &block)
+    LonaSafeHooks.tick unless LonaSafeHooks.all_done?
+    super(*args, &block)
+  end
+end
+Graphics.singleton_class.prepend(LonaGraphicsPrepend) if defined?(Graphics) && Graphics.respond_to?(:update)
 
 LonaSafeHooks.tick

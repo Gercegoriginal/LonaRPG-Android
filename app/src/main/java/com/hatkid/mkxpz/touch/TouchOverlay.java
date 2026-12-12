@@ -61,7 +61,6 @@ public class TouchOverlay extends FrameLayout
     private SeekBar sizeBar;
     private static final int KEYCODE_SKILL_FOLDER = -101;
     private boolean skillFolderOpen = false;
-    private final TouchControl folderToggle = new TouchControl(TouchControl.BUTTON, KEYCODE_SKILL_FOLDER, "", 0.07f, 0.56f, 44);
     private final TouchControl[] folderItems = new TouchControl[] {
         new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_F, "F", 0.15f, 0.56f, 44),
         new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_E, "E", 0.23f, 0.56f, 44),
@@ -69,32 +68,28 @@ public class TouchOverlay extends FrameLayout
         new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_SPACE, "SP", 0.39f, 0.56f, 44)
     };
 
+    private TouchControl findSkillFolder()
+    {
+        for (TouchControl c : layout.controls) {
+            if (c.key == KEYCODE_SKILL_FOLDER) return c;
+        }
+        return null;
+    }
+
     private void syncSkillFolderPositions()
     {
-        float wx = 0.07f, wy = 0.43f;
-        float wSize = 44f;
-        for (TouchControl c : layout.controls) {
-            if (c.key == KeyEvent.KEYCODE_W) {
-                wx = c.x;
-                wy = c.y;
-                wSize = c.size;
-                break;
-            }
-        }
+        TouchControl f = findSkillFolder();
+        if (f == null) return;
         int vw = Math.max(1, getWidth());
-        int vh = Math.max(1, getHeight());
-        float btnPx = Ui.dp(ctx, wSize) * globalScale;
-        float stepY = (btnPx * 1.22f) / vh;
+        float btnPx = Ui.dp(ctx, f.size) * globalScale;
         float stepX = (btnPx * 1.22f) / vw;
-        float fy = Math.min(0.60f, wy + Math.max(0.12f, stepY));
-
-        folderToggle.x = wx;
-        folderToggle.y = fy;
-        folderToggle.size = wSize;
+        float dir = (f.x <= 0.55f) ? 1f : -1f;
+        float gap = (Ui.dp(ctx, 6) / vw) * dir;
         for (int i = 0; i < folderItems.length; i++) {
-            folderItems[i].x = wx + stepX * (i + 1) + (Ui.dp(ctx, 6) / vw);
-            folderItems[i].y = fy;
-            folderItems[i].size = wSize;
+            folderItems[i].x = f.x + dir * stepX * (i + 1) + gap;
+            folderItems[i].y = f.y;
+            folderItems[i].size = f.size;
+            folderItems[i].opacity = f.opacity;
         }
     }
 
@@ -239,24 +234,15 @@ public class TouchOverlay extends FrameLayout
                 bestD = d;
             }
         }
-        if (!editing) {
+        if (!editing && skillFolderOpen && findSkillFolder() != null) {
             syncSkillFolderPositions();
-            float fr = radius(folderToggle) * 1.18f;
-            float fdx = x - px(folderToggle), fdy = y - py(folderToggle);
-            float fd = fdx * fdx + fdy * fdy;
-            if (fd <= fr * fr && fd < bestD) {
-                best = folderToggle;
-                bestD = fd;
-            }
-            if (skillFolderOpen) {
-                for (TouchControl fc : folderItems) {
-                    float r = radius(fc) * 1.15f;
-                    float dx = x - px(fc), dy = y - py(fc);
-                    float d = dx * dx + dy * dy;
-                    if (d <= r * r && d < bestD) {
-                        best = fc;
-                        bestD = d;
-                    }
+            for (TouchControl fc : folderItems) {
+                float r = radius(fc) * 1.15f;
+                float dx = x - px(fc), dy = y - py(fc);
+                float d = dx * dx + dy * dy;
+                if (d <= r * r && d < bestD) {
+                    best = fc;
+                    bestD = d;
                 }
             }
         }
@@ -279,28 +265,27 @@ public class TouchOverlay extends FrameLayout
         }
         for (TouchControl c : layout.controls)
             drawControl(canvas, c);
-        if (!editing) {
+        if (!editing && skillFolderOpen && findSkillFolder() != null) {
             syncSkillFolderPositions();
-            if (skillFolderOpen) {
-                float r0 = radius(folderItems[0]);
-                float pad = Ui.dp(ctx, 7);
-                float left = px(folderItems[0]) - r0 - pad;
-                float right = px(folderItems[folderItems.length - 1]) + r0 + pad;
-                float top = py(folderItems[0]) - r0 - pad;
-                float bottom = py(folderItems[0]) + r0 + pad;
-                int pAlpha = (int) (255 * Math.min(1f, globalOpacity));
-                fill.setColor(0xFF140D10);
-                fill.setAlpha(Math.max(14, (int) (pAlpha * 0.82f)));
-                rect.set(left, top, right, bottom);
-                canvas.drawRoundRect(rect, r0 + pad, r0 + pad, fill);
-                stroke.setColor(0xFFD4A359);
-                stroke.setStrokeWidth(Ui.dp(ctx, 1.2f));
-                stroke.setAlpha(Math.min(255, (int) (pAlpha * 1.35f)));
-                canvas.drawRoundRect(rect, r0 + pad, r0 + pad, stroke);
-                for (TouchControl fc : folderItems)
-                    drawControl(canvas, fc);
-            }
-            drawControl(canvas, folderToggle);
+            float r0 = radius(folderItems[0]);
+            float pad = Ui.dp(ctx, 7);
+            float xA = px(folderItems[0]);
+            float xB = px(folderItems[folderItems.length - 1]);
+            float left = Math.min(xA, xB) - r0 - pad;
+            float right = Math.max(xA, xB) + r0 + pad;
+            float top = py(folderItems[0]) - r0 - pad;
+            float bottom = py(folderItems[0]) + r0 + pad;
+            int pAlpha = (int) (255 * Math.min(1f, globalOpacity));
+            fill.setColor(0xFF140D10);
+            fill.setAlpha(Math.max(14, (int) (pAlpha * 0.82f)));
+            rect.set(left, top, right, bottom);
+            canvas.drawRoundRect(rect, r0 + pad, r0 + pad, fill);
+            stroke.setColor(0xFFD4A359);
+            stroke.setStrokeWidth(Ui.dp(ctx, 1.2f));
+            stroke.setAlpha(Math.min(255, (int) (pAlpha * 1.35f)));
+            canvas.drawRoundRect(rect, r0 + pad, r0 + pad, stroke);
+            for (TouchControl fc : folderItems)
+                drawControl(canvas, fc);
         }
         if (layout.mouseMode && !editing) {
             textP.setTextSize(Ui.dp(ctx, 11));
@@ -1206,7 +1191,7 @@ public class TouchOverlay extends FrameLayout
                 float x = e.getX(idx), y = e.getY(idx);
                 TouchControl c = hit(x, y);
                 if (c != null) {
-                    if (c == folderToggle) {
+                    if (c.key == KEYCODE_SKILL_FOLDER) {
                         skillFolderOpen = !skillFolderOpen;
                         invalidate();
                         return true;
@@ -1250,7 +1235,7 @@ public class TouchOverlay extends FrameLayout
                     } else if (!c.toggle && !TouchControl.MOUSE.equals(c.type)) {
                         // slide from one button to another
                         TouchControl n = hit(x, y);
-                        if (n != null && n != c && n != folderToggle && TouchControl.BUTTON.equals(n.type) && !n.toggle) {
+                        if (n != null && n != c && n.key != KEYCODE_SKILL_FOLDER && TouchControl.BUTTON.equals(n.type) && !n.toggle) {
                             release(id);
                             press(n, id, x, y);
                         }
