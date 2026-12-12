@@ -114,12 +114,20 @@ public class TouchLayout
                 break;
             }
         }
-        if (!hasCombatKeys && !l.controls.isEmpty()) {
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_A, "A", 0.92f, 0.33f, 46));
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_S, "S", 0.82f, 0.43f, 46));
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_D, "D", 0.72f, 0.53f, 44));
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_Q, "Q", 0.07f, 0.28f, 44));
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_W, "W", 0.07f, 0.43f, 44));
+        if (!l.controls.isEmpty()) {
+            boolean hasQ = false, hasW = false, hasA = false, hasS = false, hasD = false;
+            for (TouchControl c : l.controls) {
+                if (c.key == KeyEvent.KEYCODE_Q) hasQ = true;
+                else if (c.key == KeyEvent.KEYCODE_W) hasW = true;
+                else if (c.key == KeyEvent.KEYCODE_A) hasA = true;
+                else if (c.key == KeyEvent.KEYCODE_S) hasS = true;
+                else if (c.key == KeyEvent.KEYCODE_D) hasD = true;
+            }
+            if (!hasQ) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_Q, "Q", 0.07f, 0.28f, 44));
+            if (!hasW) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_W, "W", 0.07f, 0.43f, 44));
+            if (!hasA) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_A, "A", 0.92f, 0.33f, 46));
+            if (!hasS) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_S, "S", 0.82f, 0.43f, 46));
+            if (!hasD) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_D, "D", 0.72f, 0.53f, 44));
         }
         return l;
     }

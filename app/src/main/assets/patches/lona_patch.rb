@@ -571,9 +571,11 @@ end
 
 
 
+
 module LonaSafeHooks
   @mod_patched = false
   @opt_patched = false
+  @frame_cnt = 0
 
   def self.safe_class?(obj)
     return false unless obj.is_a?(Class)
@@ -630,24 +632,20 @@ module LonaSafeHooks
   def self.tick
     try_patch_mod unless @mod_patched
     try_patch_options unless @opt_patched
-    if @mod_patched && @opt_patched && @eval_tp
-      @eval_tp.disable rescue nil
-    end
-  end
-
-  def self.start
-    tick
-    return if @mod_patched && @opt_patched
-    eval_method = Kernel.instance_method(:eval) rescue nil
-    @eval_tp = TracePoint.new(:c_return) do |tp|
-      next unless tp.method_id == :eval
-      next if eval_method && tp.defined_class != Kernel && tp.defined_class != eval_method.owner
-      LonaSafeHooks.tick
-    end
-    @eval_tp.enable
-  rescue StandardError, FrozenError
-    nil
   end
 end
 
-LonaSafeHooks.start
+# Лёгкий hook на Graphics.update без TracePoint на каждый eval — без задержек при нажатиях
+if defined?(Graphics) && Graphics.respond_to?(:update) && !Graphics.respond_to?(:lona_orig_update)
+  module Graphics
+    class << self
+      alias lona_orig_update update
+      def update(*args, &block)
+        LonaSafeHooks.tick unless LonaSafeHooks.instance_variable_get(:@mod_patched) && LonaSafeHooks.instance_variable_get(:@opt_patched)
+        lona_orig_update(*args, &block)
+      end
+    end
+  end
+end
+
+LonaSafeHooks.tick
