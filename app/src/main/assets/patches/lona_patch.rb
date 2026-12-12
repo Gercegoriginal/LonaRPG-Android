@@ -569,48 +569,70 @@ module LonaOptionsTranslator
   end
 end
 
-@lona_tp_mod_done = false
-@lona_tp_opt_done = false
-@lona_hook_tp = TracePoint.new(:end) do |tp|
-  cls = tp.self
-  next unless cls.is_a?(Class)
-  next if cls.frozen? || cls == NilClass || cls == TrueClass || cls == FalseClass
-  cname = cls.name rescue nil
-  next unless cname == "Mod" || cname == "Scene_TitleOption"
 
-  if !@lona_tp_mod_done && cname == "Mod" && cls.method_defined?(:load_scripts)
-    @lona_tp_mod_done = true
-    next unless cls.instance_of?(Class) && !cls.frozen?
-    cls.class_eval do
-      unless method_defined?(:lona_safe_orig_load_scripts)
-        alias lona_safe_orig_load_scripts load_scripts
-        def load_scripts(*args)
-          lona_safe_orig_load_scripts(*args)
-        rescue Exception => e
-          msg = "[#{@id || @name}] #{e.class}: #{e.message}"
-          self.error = msg rescue (@error = msg; @enabled = false)
-          @loaded = false
-          false
-        end
+module LonaSafeHooks
+  @mod_patched = false
+  @opt_patched = false
+
+  def self.try_patch_mod
+    return if @mod_patched
+    return unless Object.const_defined?(:Mod)
+    mod_cls = Object.const_get(:Mod)
+    return unless mod_cls.is_a?(Class) && !mod_cls.frozen?
+    return unless mod_cls.method_defined?(:load_scripts)
+    return if mod_cls.method_defined?(:lona_safe_orig_load_scripts)
+
+    mod_cls.class_eval do
+      alias lona_safe_orig_load_scripts load_scripts
+      def load_scripts(*args)
+        lona_safe_orig_load_scripts(*args)
+      rescue Exception => e
+        msg = "[#{@id || @name}] #{e.class}: #{e.message}"
+        self.error = msg rescue (@error = msg; @enabled = false)
+        @loaded = false
+        false
       end
     end
+    @mod_patched = true
+  rescue StandardError, FrozenError
+    nil
   end
 
-  if !@lona_tp_opt_done && cname == "Scene_TitleOption" && cls.method_defined?(:buildOptions)
-    @lona_tp_opt_done = true
-    next unless cls.instance_of?(Class) && !cls.frozen?
-    cls.class_eval do
-      unless method_defined?(:lona_tr_orig_buildOptions)
-        alias lona_tr_orig_buildOptions buildOptions
-        def buildOptions(sym, name, *rest)
-          lona_tr_orig_buildOptions(sym, LonaOptionsTranslator.translate_label(name), *rest)
-        end
+  def self.try_patch_options
+    return if @opt_patched
+    return unless Object.const_defined?(:Scene_TitleOption)
+    opt_cls = Object.const_get(:Scene_TitleOption)
+    return unless opt_cls.is_a?(Class) && !opt_cls.frozen?
+    return unless opt_cls.method_defined?(:buildOptions)
+    return if opt_cls.method_defined?(:lona_tr_orig_buildOptions)
+
+    opt_cls.class_eval do
+      alias lona_tr_orig_buildOptions buildOptions
+      def buildOptions(sym, name, *rest)
+        lona_tr_orig_buildOptions(sym, LonaOptionsTranslator.translate_label(name), *rest)
       end
     end
+    @opt_patched = true
+  rescue StandardError, FrozenError
+    nil
   end
 
-  @lona_hook_tp.disable if @lona_tp_mod_done && @lona_tp_opt_done
-rescue FrozenError
-  nil
+  def self.tick
+    try_patch_mod unless @mod_patched
+    try_patch_options unless @opt_patched
+  end
 end
-@lona_hook_tp.enable
+
+# Проверяем после каждого eval (именно так грузятся скрипты и моды в RGSS/mkxp-z)
+unless Kernel.private_method_defined?(:lona_orig_eval) || Kernel.method_defined?(:lona_orig_eval)
+  module Kernel
+    alias lona_orig_eval eval
+    def eval(*args, &block)
+      res = lona_orig_eval(*args, &block)
+      LonaSafeHooks.tick
+      res
+    end
+  end
+end
+
+LonaSafeHooks.tick
