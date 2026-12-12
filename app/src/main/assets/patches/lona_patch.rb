@@ -860,6 +860,36 @@ module LonaScreenPrepend
   end
 end
 
+
+# Подмена QR-кодов на главном экране и добавление автора Android-порта в титры
+begin
+  src_qr = File.join(File.dirname(__FILE__), "CryptoWallet.png")
+  dst_qr = "Graphics/System/CryptoWallet.png"
+  if File.file?(src_qr) && Dir.exist?("Graphics/System")
+    File.binwrite(dst_qr, File.binread(src_qr))
+  end
+rescue Exception
+  nil
+end
+
+begin
+  cred_path = "Text/Credits.txt"
+  if File.file?(cred_path)
+    txt = File.read(cred_path, encoding: "UTF-8")
+    unless txt.include?("Gerceg")
+      inject = "\\{\\{\\{\\{\\{\\{LonaRPG\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)"
+      if txt.include?("\\{\\{\\{\\{\\{\\{LonaRPG")
+        txt = txt.sub("\\{\\{\\{\\{\\{\\{LonaRPG", inject)
+      else
+        txt = txt.sub("[credits]", "[credits]\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)")
+      end
+      File.write(cred_path, txt, encoding: "UTF-8")
+    end
+  end
+rescue Exception
+  nil
+end
+
 module LonaSafeHooks
   @mod_patched = false
   @mm_patched = false

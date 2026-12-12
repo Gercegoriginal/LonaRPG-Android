@@ -286,6 +286,7 @@ public class MainActivity extends SDLActivity
             conf.put("integerScalingActive", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP || upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_INTEGER);
             conf.put("integerScalingLastMile", upMode == com.hatkid.mkxpz.ui.BsPrefs.UPSCALE_SHARP);
             File bsPatch = extractAsset("patches/lona_patch.rb", "patch_lona.rb");
+        extractAsset("patches/CryptoWallet.png", "CryptoWallet.png");
             if (bsPatch != null)
                 preload.put(bsPatch.getAbsolutePath());
             if (preload.length() > 0)
