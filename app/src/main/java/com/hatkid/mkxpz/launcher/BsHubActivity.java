@@ -568,28 +568,46 @@ public class BsHubActivity extends Activity {
         return res;
     }
 
+    private File disabledModsDir() {
+        return new File(gameDir(), "ModScripts/_Mods_Disabled");
+    }
+
+    private List<File> listDisabledMods() {
+        List<File> res = new ArrayList<>();
+        File dir = disabledModsDir();
+        File[] list = dir.listFiles();
+        if (list != null) {
+            Arrays.sort(list);
+            for (File f : list) {
+                if (f.isDirectory() && !f.getName().startsWith(".")) res.add(f);
+            }
+        }
+        return res;
+    }
+
     private void showModsDialog() {
         if (!isGameReady()) {
             Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
             return;
         }
-        List<File> mods = listInstalledMods();
+        List<File> enabledMods = listInstalledMods();
+        List<File> disabledMods = listDisabledMods();
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         LinearLayout footer = makeFooterRow();
         final AlertDialog[] ref = new AlertDialog[1];
 
-        TextView addBtn = makeDialogRow("+ Установить мод из .ZIP", true);
+        TextView addBtn = makeDialogRow("+ Установить мод (.ZIP / .7z / .RAR)", true);
         addBtn.setOnClickListener(v -> {
             if (ref[0] != null) ref[0].dismiss();
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("application/zip");
+            intent.setType("*/*");
             startActivityForResult(intent, REQ_IMPORT_MOD);
         });
         body.addView(addBtn);
 
-        if (mods.isEmpty()) {
+        if (enabledMods.isEmpty() && disabledMods.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("Моды пока не установлены");
             empty.setTextColor(0xAAbfb3a6);
@@ -597,31 +615,24 @@ public class BsHubActivity extends Activity {
             empty.setPadding(dp(4), dp(6), dp(4), dp(6));
             body.addView(empty);
         } else {
-            for (File target : mods) {
-                TextView row = makeDialogRow("📦 " + target.getName() + "   (удалить)", false);
+            for (File target : enabledMods) {
+                LonaModSaveManager.ModMeta meta = LonaModSaveManager.readModMeta(target);
+                String label = "● " + meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version) + "  [ВКЛ]";
+                TextView row = makeDialogRow(label, false);
                 row.setOnClickListener(v -> {
                     if (ref[0] != null) ref[0].dismiss();
-                    LinearLayout cBody = new LinearLayout(this);
-                    cBody.setOrientation(LinearLayout.VERTICAL);
-                    TextView msg = new TextView(this);
-                    msg.setText("Удалить папку мода " + target.getName() + "?");
-                    msg.setTextColor(0xFFE8DED2);
-                    msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                    cBody.addView(msg);
-                    LinearLayout cFoot = makeFooterRow();
-                    final AlertDialog[] cref = new AlertDialog[1];
-                    TextView no = makePillButton("Отмена", 0xCC241B20, 0x77A88864);
-                    no.setOnClickListener(v2 -> { if (cref[0] != null) cref[0].dismiss(); });
-                    cFoot.addView(no, pillLp(8));
-                    TextView yes = makePillButton("Удалить", 0xDD8C1D28, 0xFFE5B869);
-                    yes.setOnClickListener(v2 -> {
-                        deleteRecursive(target);
-                        refreshDynamicLabels();
-                        Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
-                        if (cref[0] != null) cref[0].dismiss();
-                    });
-                    cFoot.addView(yes);
-                    cref[0] = createLonaDialog("Удалить мод?", cBody, cFoot);
+                    showModActionsDialog(target, meta, true);
+                });
+                body.addView(row);
+            }
+            for (File target : disabledMods) {
+                LonaModSaveManager.ModMeta meta = LonaModSaveManager.readModMeta(target);
+                String label = "○ " + meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version) + "  [ВЫКЛ]";
+                TextView row = makeDialogRow(label, false);
+                row.setAlpha(0.72f);
+                row.setOnClickListener(v -> {
+                    if (ref[0] != null) ref[0].dismiss();
+                    showModActionsDialog(target, meta, false);
                 });
                 body.addView(row);
             }
@@ -631,6 +642,61 @@ public class BsHubActivity extends Activity {
         close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
         footer.addView(close);
         ref[0] = createLonaDialog("Моды (ModScripts/_Mods)", body, footer);
+    }
+
+    private void showModActionsDialog(File target, LonaModSaveManager.ModMeta meta, boolean isEnabled) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        StringBuilder info = new StringBuilder();
+        info.append("Папка: ").append(target.getName());
+        if (!meta.version.isEmpty()) info.append("\nВерсия: ").append(meta.version);
+        info.append("\nСтатус: ").append(isEnabled ? "Включён" : "Отключён");
+        if (!meta.deps.isEmpty()) info.append("\nЗависимости: ").append(android.text.TextUtils.join(", ", meta.deps));
+        if (!meta.description.isEmpty()) info.append("\n\n").append(meta.description);
+
+        TextView tv = new TextView(this);
+        tv.setText(info.toString());
+        tv.setTextColor(0xFFE8DED2);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setPadding(dp(2), dp(2), dp(2), dp(8));
+        body.addView(tv);
+
+        LinearLayout foot = makeFooterRow();
+        final AlertDialog[] cref = new AlertDialog[1];
+
+        TextView toggle = makePillButton(isEnabled ? "Отключить" : "Включить", 0xCC2B2228, 0xFFE5B869);
+        toggle.setOnClickListener(v -> {
+            File dstParent = isEnabled ? disabledModsDir() : modsDir();
+            if (!dstParent.exists()) dstParent.mkdirs();
+            File dst = new File(dstParent, target.getName());
+            if (dst.exists()) deleteRecursive(dst);
+            boolean ok = target.renameTo(dst);
+            if (cref[0] != null) cref[0].dismiss();
+            refreshDynamicLabels();
+            Toast.makeText(this, ok ? (isEnabled ? "Мод отключён" : "Мод включён") : "Не удалось переместить мод", Toast.LENGTH_SHORT).show();
+            showModsDialog();
+        });
+        foot.addView(toggle, pillLp(8));
+
+        TextView del = makePillButton("Удалить", 0xDD8C1D28, 0xFFE5B869);
+        del.setOnClickListener(v -> {
+            deleteRecursive(target);
+            if (cref[0] != null) cref[0].dismiss();
+            refreshDynamicLabels();
+            Toast.makeText(this, "Мод удалён", Toast.LENGTH_SHORT).show();
+            showModsDialog();
+        });
+        foot.addView(del, pillLp(8));
+
+        TextView cancel = makePillButton("Назад", 0xCC241B20, 0x77A88864);
+        cancel.setOnClickListener(v -> {
+            if (cref[0] != null) cref[0].dismiss();
+            showModsDialog();
+        });
+        foot.addView(cancel);
+
+        cref[0] = createLonaDialog(meta.name, body, foot);
     }
 
     private void showSavesDialog() {
@@ -649,12 +715,13 @@ public class BsHubActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("application/zip");
-            i.putExtra(Intent.EXTRA_TITLE, "LonaRPG_saves.zip");
+            String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+            i.putExtra(Intent.EXTRA_TITLE, "LonaRPG_saves_" + stamp + ".zip");
             startActivityForResult(i, REQ_EXPORT_SAVES);
         });
         body.addView(exp);
 
-        TextView imp = makeDialogRow("Импортировать сохранения (.rvdata2 / .ZIP)", false);
+        TextView imp = makeDialogRow("Импортировать (.rvdata2 / .PNG / .ZIP / .7z / .RAR)", false);
         imp.setOnClickListener(v -> {
             if (ref[0] != null) ref[0].dismiss();
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -839,55 +906,97 @@ public class BsHubActivity extends Activity {
                 }
             }).start();
         } else if (req == REQ_IMPORT_MOD && uri != null) {
+            Toast.makeText(this, "Установка мода...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    unzipStream(in, modsDir());
+                try {
+                    LonaModSaveManager.ModInstallResult mr =
+                            LonaModSaveManager.installModArchive(this, uri, modsDir());
                     runOnUiThread(() -> {
                         refreshDynamicLabels();
-                        Toast.makeText(this, "Мод установлен в ModScripts/_Mods", Toast.LENGTH_SHORT).show();
+                        if (!mr.missingDeps.isEmpty()) {
+                            LinearLayout b = new LinearLayout(this);
+                            b.setOrientation(LinearLayout.VERTICAL);
+                            TextView t = new TextView(this);
+                            t.setText("Установлено: " + android.text.TextUtils.join(", ", mr.installed)
+                                    + "\n\nНе найдены зависимости:\n• "
+                                    + android.text.TextUtils.join("\n• ", mr.missingDeps)
+                                    + "\n\nУстановите недостающие моды, чтобы избежать ошибок.");
+                            t.setTextColor(0xFFE8DED2);
+                            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                            b.addView(t);
+                            LinearLayout f = makeFooterRow();
+                            final AlertDialog[] dref = new AlertDialog[1];
+                            TextView ok = makePillButton("Понятно", 0xCC2B2228, 0xFFE5B869);
+                            ok.setOnClickListener(v -> { if (dref[0] != null) dref[0].dismiss(); });
+                            f.addView(ok);
+                            dref[0] = createLonaDialog("Проверка зависимостей", b, f);
+                        } else {
+                            Toast.makeText(this, "Установлено: " + android.text.TextUtils.join(", ", mr.installed), Toast.LENGTH_LONG).show();
+                        }
                     });
                 } catch (Exception e) {
-                    runOnUiThread(() -> Toast.makeText(this, "Ошибка установки мода", Toast.LENGTH_SHORT).show());
+                    final String err = e.getMessage() != null ? e.getMessage() : "неизвестная ошибка";
+                    runOnUiThread(() -> Toast.makeText(this, "Ошибка установки мода: " + err, Toast.LENGTH_LONG).show());
                 }
             }).start();
         } else if (req == REQ_EXPORT_SAVES && uri != null) {
             new Thread(() -> {
-                int saved = 0;
+                int saved = 0, previews = 0;
                 try (OutputStream os = getContentResolver().openOutputStream(uri);
                      ZipOutputStream zos = new ZipOutputStream(os)) {
-                    File[] dirs = {new File(gameDir(), "UserData"), gameDir()};
+                    File ud = new File(gameDir(), "UserData");
+                    File[] files = ud.listFiles();
                     byte[] buf = new byte[16384];
-                    for (File d : dirs) {
-                        File[] files = d.listFiles();
-                        if (files == null) continue;
+                    if (files != null) {
                         for (File f : files) {
-                            if (f.isFile() && f.getName().toLowerCase().endsWith(".rvdata2")) {
-                                String entryName = d.getName().equals("UserData")
-                                        ? "UserData/" + f.getName() : f.getName();
-                                zos.putNextEntry(new ZipEntry(entryName));
+                            if (!f.isFile()) continue;
+                            String low = f.getName().toLowerCase(java.util.Locale.ROOT);
+                            boolean isSav = low.endsWith(".rvdata2");
+                            boolean isPng = low.endsWith(".png") && (low.startsWith("save") || low.startsWith("sav"));
+                            if (isSav || isPng) {
+                                zos.putNextEntry(new ZipEntry("UserData/" + f.getName()));
                                 try (FileInputStream fis = new FileInputStream(f)) {
                                     int n;
                                     while ((n = fis.read(buf)) > 0) zos.write(buf, 0, n);
                                 }
                                 zos.closeEntry();
-                                saved++;
+                                if (isSav) saved++; else previews++;
                             }
                         }
                     }
                 } catch (Exception ignored) {}
-                final int total = saved;
+                final int totalS = saved, totalP = previews;
                 runOnUiThread(() -> Toast.makeText(this,
-                        total > 0 ? "Экспортировано сохранений: " + total : "Сохранения не найдены",
-                        Toast.LENGTH_SHORT).show());
+                        totalS > 0 ? ("Экспортировано: " + totalS + " сейв., " + totalP + " превью") : "Сохранения в UserData не найдены",
+                        Toast.LENGTH_LONG).show());
             }).start();
-        } else if (req == REQ_IMPORT_SAVES && uri != null) {
-            new Thread(() -> {
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    unzipStream(in, gameDir());
-                    runOnUiThread(() -> Toast.makeText(this, "Сохранения импортированы", Toast.LENGTH_SHORT).show());
-                } catch (Exception e) {
-                    runOnUiThread(() -> Toast.makeText(this, "Ошибка импорта сохранений", Toast.LENGTH_SHORT).show());
+        } else if (req == REQ_IMPORT_SAVES) {
+            final List<Uri> uris = new ArrayList<>();
+            android.content.ClipData clip = data.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    Uri u = clip.getItemAt(i).getUri();
+                    if (u != null) uris.add(u);
                 }
+            } else if (uri != null) {
+                uris.add(uri);
+            }
+            if (uris.isEmpty()) return;
+            Toast.makeText(this, "Импорт сохранений...", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                LonaModSaveManager.SaveImportResult sr =
+                        LonaModSaveManager.importSaves(this, uris, gameDir());
+                runOnUiThread(() -> {
+                    String msg;
+                    if (sr.savesCount > 0 || sr.previewsCount > 0) {
+                        msg = "Импортировано: " + sr.savesCount + " сейв., " + sr.previewsCount + " превью";
+                    } else if (sr.errorsCount > 0) {
+                        msg = "Ошибка импорта: " + sr.lastError;
+                    } else {
+                        msg = "Сохранения (.rvdata2) не найдены";
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                });
             }).start();
         }
     }

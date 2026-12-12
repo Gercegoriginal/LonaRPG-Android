@@ -1,0 +1,456 @@
+package com.hatkid.mkxpz.launcher;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import com.github.junrar.Archive;
+import com.github.junrar.exception.UnsupportedRarV5Exception;
+import com.github.junrar.rarfile.FileHeader;
+
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry;
+import org.apache.commons.compress.archivers.sevenz.SevenZFile;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+public final class LonaModSaveManager {
+
+    public static final class ModMeta {
+        public String id = "";
+        public String name = "";
+        public String version = "";
+        public String description = "";
+        public final List<String> deps = new ArrayList<>();
+    }
+
+    public static final class ModInstallResult {
+        public final List<String> installed = new ArrayList<>();
+        public final List<String> missingDeps = new ArrayList<>();
+    }
+
+    public static final class SaveImportResult {
+        public int savesCount = 0;
+        public int previewsCount = 0;
+        public int errorsCount = 0;
+        public String lastError = "";
+    }
+
+    private LonaModSaveManager() {}
+
+    public static String getDisplayName(Context ctx, Uri uri) {
+        String name = null;
+        if ("content".equals(uri.getScheme())) {
+            try (Cursor c = ctx.getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst()) name = c.getString(0);
+            } catch (Exception ignored) {}
+        }
+        if (name == null || name.trim().isEmpty()) {
+            String path = uri.getPath();
+            if (path != null) {
+                int cut = path.lastIndexOf('/');
+                name = (cut >= 0) ? path.substring(cut + 1) : path;
+            }
+        }
+        return (name != null && !name.trim().isEmpty()) ? name.trim() : "archive.zip";
+    }
+
+    private static File copyUriToTemp(Context ctx, Uri uri, String hintName) throws IOException {
+        File tmpDir = new File(ctx.getCacheDir(), "lona_tmp");
+        if (!tmpDir.exists()) tmpDir.mkdirs();
+        String safe = hintName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        File out = new File(tmpDir, System.currentTimeMillis() + "_" + safe);
+        ContentResolver cr = ctx.getContentResolver();
+        try (InputStream in = cr.openInputStream(uri);
+             FileOutputStream fos = new FileOutputStream(out)) {
+            if (in == null) throw new IOException("Не удалось открыть файл");
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+        }
+        return out;
+    }
+
+    private static void copyFile(File src, File dst) throws IOException {
+        File p = dst.getParentFile();
+        if (p != null && !p.exists()) p.mkdirs();
+        try (FileInputStream in = new FileInputStream(src);
+             FileOutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+    }
+
+    private static void copyDirRecursive(File src, File dst) throws IOException {
+        if (src.isDirectory()) {
+            if (!dst.exists()) dst.mkdirs();
+            File[] children = src.listFiles();
+            if (children != null) {
+                for (File c : children) {
+                    if ("__MACOSX".equals(c.getName()) || ".DS_Store".equals(c.getName())) continue;
+                    copyDirRecursive(c, new File(dst, c.getName()));
+                }
+            }
+        } else {
+            copyFile(src, dst);
+        }
+    }
+
+    public static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) deleteRecursive(c);
+            }
+        }
+        f.delete();
+    }
+
+    private static String detectArchiveType(File f, String fileName) {
+        byte[] h = new byte[8];
+        int n = 0;
+        try (FileInputStream fis = new FileInputStream(f)) { n = fis.read(h); } catch (Exception ignored) {}
+        if (n >= 4 && h[0] == 0x50 && h[1] == 0x4B && (h[2] == 0x03 || h[2] == 0x05 || h[2] == 0x07)) return "zip";
+        if (n >= 6 && h[0] == 0x37 && h[1] == 0x7A && (h[2] & 0xFF) == 0xBC && (h[3] & 0xFF) == 0xAF && h[4] == 0x27 && h[5] == 0x1C) return "7z";
+        if (n >= 6 && h[0] == 0x52 && h[1] == 0x61 && h[2] == 0x72 && h[3] == 0x21 && h[4] == 0x1A && h[5] == 0x07) return "rar";
+        String low = fileName.toLowerCase(Locale.ROOT);
+        if (low.endsWith(".zip")) return "zip";
+        if (low.endsWith(".7z")) return "7z";
+        if (low.endsWith(".rar")) return "rar";
+        return "";
+    }
+
+    public static void extractArchive(File archive, String fileName, File destDir) throws Exception {
+        String type = detectArchiveType(archive, fileName);
+        if (!destDir.exists()) destDir.mkdirs();
+        if ("zip".equals(type)) extractZip(archive, destDir);
+        else if ("7z".equals(type)) extract7z(archive, destDir);
+        else if ("rar".equals(type)) extractRar(archive, destDir);
+        else throw new IOException("Неподдерживаемый формат архива (нужен .zip, .7z или .rar)");
+    }
+
+    private static File safeTarget(File destDir, String destCanon, String rawName) throws IOException {
+        String name = rawName.replace('\\', '/');
+        while (name.startsWith("/")) name = name.substring(1);
+        if (name.isEmpty() || name.startsWith("__MACOSX/") || name.endsWith("/.DS_Store")) return null;
+        File out = new File(destDir, name);
+        if (!out.getCanonicalPath().startsWith(destCanon)) return null;
+        return out;
+    }
+
+    private static void extractZip(File archive, File destDir) throws Exception {
+        String destCanon = destDir.getCanonicalPath() + File.separator;
+        byte[] buf = new byte[65536];
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(archive), 65536))) {
+            ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                File out = safeTarget(destDir, destCanon, e.getName());
+                if (out == null) continue;
+                if (e.isDirectory()) out.mkdirs();
+                else {
+                    File p = out.getParentFile();
+                    if (p != null && !p.exists()) p.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void extract7z(File archive, File destDir) throws Exception {
+        String destCanon = destDir.getCanonicalPath() + File.separator;
+        byte[] buf = new byte[65536];
+        try (SevenZFile sz = new SevenZFile(archive)) {
+            SevenZArchiveEntry e;
+            while ((e = sz.getNextEntry()) != null) {
+                File out = safeTarget(destDir, destCanon, e.getName());
+                if (out == null) continue;
+                if (e.isDirectory()) out.mkdirs();
+                else {
+                    File p = out.getParentFile();
+                    if (p != null && !p.exists()) p.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = sz.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void extractRar(File archive, File destDir) throws Exception {
+        String destCanon = destDir.getCanonicalPath() + File.separator;
+        try (Archive rar = new Archive(archive)) {
+            FileHeader fh;
+            while ((fh = rar.nextFileHeader()) != null) {
+                String name = fh.getFileName();
+                if (name == null) continue;
+                File out = safeTarget(destDir, destCanon, name);
+                if (out == null) continue;
+                if (fh.isDirectory()) out.mkdirs();
+                else {
+                    File p = out.getParentFile();
+                    if (p != null && !p.exists()) p.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        rar.extractFile(fh, fos);
+                    }
+                }
+            }
+        } catch (UnsupportedRarV5Exception v5) {
+            throw new IOException("RAR5 не поддерживается — перепакуйте архив в .ZIP или .7z");
+        }
+    }
+
+    public static ModMeta readModMeta(File modDir) {
+        ModMeta m = new ModMeta();
+        m.name = modDir.getName();
+        m.id = modDir.getName();
+        File info = new File(modDir, "_ModInfo.json");
+        if (!info.isFile()) return m;
+
+        String raw;
+        try (FileInputStream fis = new FileInputStream(info)) {
+            byte[] data = new byte[(int) Math.min(info.length(), 256 * 1024)];
+            int n = fis.read(data);
+            if (n <= 0) return m;
+            raw = new String(data, 0, n, "UTF-8");
+        } catch (Exception e) { return m; }
+
+        try {
+            JSONObject o = new JSONObject(sanitizeJsonStrings(raw));
+            String id = o.optString("id", "").trim();
+            String name = o.optString("name", "").trim();
+            String ver = o.has("version") ? String.valueOf(o.opt("version")).trim() : "";
+            String desc = o.optString("description", "").trim();
+            if (!id.isEmpty()) m.id = id;
+            if (!name.isEmpty()) m.name = name;
+            if (!ver.isEmpty() && !"null".equals(ver)) m.version = ver;
+            if (!desc.isEmpty()) m.description = desc;
+
+            for (String key : new String[]{"dependencies", "requires", "require", "depend", "before"}) {
+                JSONArray arr = o.optJSONArray(key);
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        String dep = arr.optString(i, "").trim();
+                        if (!dep.isEmpty() && !m.deps.contains(dep)) m.deps.add(dep);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            String id = extractJsonField(raw, "id");
+            String name = extractJsonField(raw, "name");
+            if (!id.isEmpty()) m.id = id;
+            if (!name.isEmpty()) m.name = name;
+        }
+        return m;
+    }
+
+    private static String sanitizeJsonStrings(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        boolean inStr = false, esc = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (inStr) {
+                if (esc) { sb.append(c); esc = false; }
+                else if (c == '\\') { sb.append(c); esc = true; }
+                else if (c == '"') { sb.append(c); inStr = false; }
+                else if (c == '\n') sb.append("\\n");
+                else if (c == '\r') {}
+                else if (c == '\t') sb.append("\\t");
+                else sb.append(c);
+            } else {
+                if (c == '"') inStr = true;
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String extractJsonField(String raw, String field) {
+        Matcher m = Pattern.compile("\"" + field + "\"\\s*:\\s*\"([^\"]+)\"").matcher(raw);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    private static void findModRoots(File dir, List<File> out, int depth) {
+        if (depth > 5 || dir == null || !dir.isDirectory()) return;
+        if (new File(dir, "_ModInfo.json").isFile()) { out.add(dir); return; }
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File c : children) {
+            if (c.isDirectory() && !"__MACOSX".equals(c.getName()) && !c.getName().startsWith(".")) {
+                findModRoots(c, out, depth + 1);
+            }
+        }
+    }
+
+    private static File unwrapSingleDir(File dir) {
+        File cur = dir;
+        for (int i = 0; i < 4; i++) {
+            File[] items = cur.listFiles(f -> !"__MACOSX".equals(f.getName()) && !".DS_Store".equals(f.getName()));
+            if (items != null && items.length == 1 && items[0].isDirectory()) cur = items[0];
+            else break;
+        }
+        return cur;
+    }
+
+    public static ModInstallResult installModArchive(Context ctx, Uri uri, File modsDir) throws Exception {
+        String fileName = getDisplayName(ctx, uri);
+        File tmpArchive = copyUriToTemp(ctx, uri, fileName);
+        File tmpExtract = new File(ctx.getCacheDir(), "lona_mod_ext_" + System.currentTimeMillis());
+        try {
+            extractArchive(tmpArchive, fileName, tmpExtract);
+            if (!modsDir.exists()) modsDir.mkdirs();
+
+            List<File> modRoots = new ArrayList<>();
+            findModRoots(tmpExtract, modRoots, 0);
+
+            ModInstallResult res = new ModInstallResult();
+            List<File> installedDirs = new ArrayList<>();
+
+            if (!modRoots.isEmpty()) {
+                for (File root : modRoots) {
+                    ModMeta meta = readModMeta(root);
+                    String folderName = root.equals(tmpExtract)
+                            ? (!meta.id.isEmpty() ? meta.id : stripExt(fileName)) : root.getName();
+                    folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                    if (folderName.isEmpty()) folderName = stripExt(fileName);
+
+                    File target = new File(modsDir, folderName);
+                    if (target.exists()) deleteRecursive(target);
+                    copyDirRecursive(root, target);
+                    installedDirs.add(target);
+                    res.installed.add(meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version));
+                }
+            } else {
+                File payload = unwrapSingleDir(tmpExtract);
+                String folderName = payload.equals(tmpExtract) ? stripExt(fileName) : payload.getName();
+                folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                if (folderName.isEmpty()) folderName = "Mod_" + System.currentTimeMillis();
+
+                File target = new File(modsDir, folderName);
+                if (target.exists()) deleteRecursive(target);
+                copyDirRecursive(payload, target);
+                installedDirs.add(target);
+                res.installed.add(folderName);
+            }
+
+            Set<String> presentIds = new HashSet<>();
+            File[] allMods = modsDir.listFiles();
+            if (allMods != null) {
+                for (File md : allMods) {
+                    if (!md.isDirectory() || md.getName().startsWith(".")) continue;
+                    presentIds.add(md.getName().toLowerCase(Locale.ROOT));
+                    ModMeta mm = readModMeta(md);
+                    if (!mm.id.isEmpty()) presentIds.add(mm.id.toLowerCase(Locale.ROOT));
+                    if (!mm.name.isEmpty()) presentIds.add(mm.name.toLowerCase(Locale.ROOT));
+                }
+            }
+            for (File inst : installedDirs) {
+                ModMeta mm = readModMeta(inst);
+                for (String dep : mm.deps) {
+                    if (!presentIds.contains(dep.toLowerCase(Locale.ROOT)) && !res.missingDeps.contains(dep)) {
+                        res.missingDeps.add(dep);
+                    }
+                }
+            }
+            return res;
+        } finally {
+            tmpArchive.delete();
+            deleteRecursive(tmpExtract);
+        }
+    }
+
+    private static String stripExt(String name) {
+        int dot = name.lastIndexOf('.');
+        return (dot > 0) ? name.substring(0, dot) : name;
+    }
+
+    private static boolean isSaveRvdata2(File f) {
+        String low = f.getName().toLowerCase(Locale.ROOT);
+        if (!low.endsWith(".rvdata2")) return false;
+        File p = f.getParentFile();
+        if (p != null && "data".equalsIgnoreCase(p.getName())) return false;
+        if (low.startsWith("save") || low.startsWith("sav")) return true;
+        return p != null && "userdata".equalsIgnoreCase(p.getName());
+    }
+
+    private static boolean isSavePreviewPng(File f) {
+        String low = f.getName().toLowerCase(Locale.ROOT);
+        return low.endsWith(".png") && (low.startsWith("save") || low.startsWith("sav"));
+    }
+
+    private static void collectSavesRecursive(File dir, File userDataDir, SaveImportResult res) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) {
+                if ("__MACOSX".equals(f.getName())) continue;
+                collectSavesRecursive(f, userDataDir, res);
+            } else if (isSaveRvdata2(f)) {
+                copyFile(f, new File(userDataDir, f.getName()));
+                res.savesCount++;
+            } else if (isSavePreviewPng(f)) {
+                copyFile(f, new File(userDataDir, f.getName()));
+                res.previewsCount++;
+            }
+        }
+    }
+
+    public static SaveImportResult importSaves(Context ctx, List<Uri> uris, File gameDir) {
+        SaveImportResult res = new SaveImportResult();
+        File userDataDir = new File(gameDir, "UserData");
+        if (!userDataDir.exists()) userDataDir.mkdirs();
+
+        for (Uri uri : uris) {
+            String name = getDisplayName(ctx, uri);
+            String low = name.toLowerCase(Locale.ROOT);
+            File tmp = null, extDir = null;
+            try {
+                tmp = copyUriToTemp(ctx, uri, name);
+                if (low.endsWith(".rvdata2")) {
+                    copyFile(tmp, new File(userDataDir, name));
+                    res.savesCount++;
+                } else if (low.endsWith(".png")) {
+                    copyFile(tmp, new File(userDataDir, name));
+                    res.previewsCount++;
+                } else if (!detectArchiveType(tmp, name).isEmpty()) {
+                    extDir = new File(ctx.getCacheDir(), "lona_sav_ext_" + System.currentTimeMillis());
+                    extractArchive(tmp, name, extDir);
+                    collectSavesRecursive(extDir, userDataDir, res);
+                } else {
+                    res.errorsCount++;
+                    res.lastError = "Неизвестный файл: " + name;
+                }
+            } catch (Exception e) {
+                res.errorsCount++;
+                res.lastError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            } finally {
+                if (tmp != null) tmp.delete();
+                if (extDir != null) deleteRecursive(extDir);
+            }
+        }
+        return res;
+    }
+}
