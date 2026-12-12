@@ -254,6 +254,10 @@ public class BsHubActivity extends Activity {
         savesBtn.setOnClickListener(v -> showSavesDialog());
         sidebar.addView(savesBtn, menuLp(8));
 
+        TextView achBtn = makeMenuButton("Достижения", false);
+        achBtn.setOnClickListener(v -> showAchievementsDialog());
+        menuCol.addView(achBtn, menuLp(8));
+
         TextView settingsBtn = makeMenuButton("Настройки", false);
         settingsBtn.setOnClickListener(v -> showSettingsDialog());
         sidebar.addView(settingsBtn, menuLp(2));
@@ -991,6 +995,159 @@ public class BsHubActivity extends Activity {
         footer.addView(direct);
 
         ref[0] = createLonaDialog("Режим запуска", body, footer);
+    }
+
+    private static final Object[][] LONA_ACH_LIST = {
+        {"DoneTutorial", 1, false}, {"DedTutorial", 1, true}, {"GameOver", 1, false},
+        {"ArtAllBuy", 1, true}, {"ArtHopeless", 1, true}, {"ArtThinking", 1, true},
+        {"ArtThisIsFine", 1, true}, {"ArtChadVsVirgin", 1, true}, {"ArtDontShit", 1, true},
+        {"ArtGodEmperor", 1, true}, {"ArtSeaWitch", 1, true}, {"ArtTankMan", 1, true},
+        {"Artlous2", 1, true}, {"ArtBlack", 1, true}, {"ArtPlague", 1, true},
+        {"ArtFHK_pepe", 1, true}, {"GuildCompletedScoutCampOrkind_3", 1, false},
+        {"SavedScoutCampOrkind_1", 1, false}, {"RecQuestC130_2", 1, false},
+        {"RecQuestLisa_5", 1, true}, {"RecQuestLisa_10", 1, false},
+        {"RecQuestLisaSaintCall_0", 1, false}, {"Rebirth", 1, false},
+        {"Kill1Hive", 1, false}, {"RecQuestBC2_SideQu_0", 1, false},
+        {"Ending20G", 1, false}, {"BankTP_T1", 20000, false}, {"BankTP_T2", 200000, false},
+        {"BankTP_T3", 800000, false}, {"BankTP_T4", 2400000, true},
+        {"KillTheBaby", 1, true}, {"EliseAbortion_T1", 1, false},
+        {"EliseAbortion_T2", 3, true}, {"EliseAbortion_T3", 5, true},
+        {"EliseAbortion_T4", 7, true}, {"UniqueCharUniqueCocona_n1", 1, false},
+        {"RecQuestCocona_5", 1, true}, {"RecQuestCocona_28", 1, true},
+        {"RecCoconaHeadPat", 6, true}, {"RecCoconaBath", 6, true},
+        {"RecCoconaSleep", 6, true}, {"DefeatSpawnPoolWithoutDedOne", 1, false},
+        {"DefeatBossMama", 1, false}, {"DefeatHorseCock", 1, false},
+        {"DefeatOrkindWarboss", 1, false}, {"DefeatOrkindWarbossSTA", 1, true},
+        {"QuProgSaveCecily_6", 1, false}, {"RecQuestMilo_12", 1, true},
+        {"QuProgSaveCecily_12", 1, true}, {"QuProgSaveCecily_21", 1, true},
+        {"RecQuestElise_5", 1, false}, {"RecQuestElise_18", 1, true},
+        {"RecQuest_Df_TellerSide_4", 1, true}, {"RecQuestBoardSwordCave_1", 1, false},
+        {"RecQuestHostageReturnT1", 1, false}, {"RecQuestHostageReturnT2", 10, false},
+        {"RecQuestHostageReturnT3", 20, false}, {"HellModDateT1", 1, false},
+        {"HellModDateT2", 1, false}, {"HellModDateT3", 1, false},
+        {"DoomModDateT1", 1, false}, {"DoomModDateT2", 1, false},
+        {"DoomModDateT3", 1, false}, {"record_giveup_hardcore", 1, true},
+        {"record_vaginal_count_0", 1, true}, {"ArenaWin", 1, false},
+        {"ArenaSexBeastKilled", 1, false}, {"RecQuestAdam_6", 1, false},
+        {"RecQuestSeaWitch_4", 1, false}, {"RecQuestSeaWitch_5", 1, false},
+        {"AbomLona", 1, false}, {"TrueDeepone", 1, false},
+        {"SnowflakeFragged", 1, false}, {"SMRefugeeCampCBT", 1, false}
+    };
+
+    private java.util.Map<String, Integer> readAchProgress() {
+        java.util.Map<String, Integer> map = new java.util.HashMap<>();
+        File ini = new File(new File(gameDir(), "UserData"), "GameLona.ini");
+        if (!ini.isFile()) return map;
+        boolean inAch = false;
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new java.io.FileInputStream(ini), "UTF-8"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String tr = line.trim();
+                if (tr.startsWith("[") && tr.endsWith("]")) {
+                    inAch = tr.equalsIgnoreCase("[ACH]");
+                } else if (inAch && tr.contains("=")) {
+                    int eq = tr.indexOf('=');
+                    String k = tr.substring(0, eq).trim();
+                    String v = tr.substring(eq + 1).trim();
+                    try { map.put(k, Integer.parseInt(v)); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+        return map;
+    }
+
+    private java.util.Map<String, String> readAchNames() {
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        String[] langs = { "RUS", "ENG" };
+        for (String lang : langs) {
+            File f = new File(new File(new File(gameDir(), "Text"), lang), "DataACH.txt");
+            if (!f.isFile()) continue;
+            String curId = null;
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String tr = line.trim();
+                    if (tr.endsWith("/item_name")) {
+                        curId = tr.substring(0, tr.length() - "/item_name".length()).trim();
+                    } else if (curId != null && !tr.isEmpty()) {
+                        if (!names.containsKey(curId)) names.put(curId, tr);
+                        curId = null;
+                    }
+                }
+            } catch (Exception ignored) {}
+            if (!names.isEmpty()) break;
+        }
+        return names;
+    }
+
+    private void showAchievementsDialog() {
+        if (!isGameReady()) {
+            Toast.makeText(this, "Сначала распакуйте игру", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        java.util.Map<String, Integer> prog = readAchProgress();
+        java.util.Map<String, String> names = readAchNames();
+
+        int unlocked = 0;
+        for (Object[] row : LONA_ACH_LIST) {
+            String id = (String) row[0];
+            int target = (Integer) row[1];
+            if (prog.containsKey(id) && prog.get(id) >= target) unlocked++;
+        }
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        TextView summary = new TextView(this);
+        int pct = LONA_ACH_LIST.length > 0 ? (unlocked * 100 / LONA_ACH_LIST.length) : 0;
+        summary.setText("Открыто: " + unlocked + " / " + LONA_ACH_LIST.length + "  (" + pct + "%)");
+        summary.setTextColor(0xFFE5B869);
+        summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        summary.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.bottomMargin = dp(10);
+        body.addView(summary, slp);
+
+        for (Object[] row : LONA_ACH_LIST) {
+            String id = (String) row[0];
+            int target = (Integer) row[1];
+            boolean hidden = (Boolean) row[2];
+            int val = prog.containsKey(id) ? prog.get(id) : 0;
+            boolean done = val >= target;
+
+            String title = names.containsKey(id) ? names.get(id) : id;
+            if (!done && hidden) title = "??? (Скрытое достижение)";
+
+            String status = done ? "★" : (target > 1 ? (val + "/" + target) : "○");
+            TextView card = new TextView(this);
+            card.setText(status + "  " + title);
+            card.setTextColor(done ? 0xFFF7E7CE : 0x99B8ABA0);
+            card.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            if (done) card.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            card.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(8));
+            bg.setColor(done ? 0xCC5E1620 : 0x881C1519);
+            bg.setStroke(dp(1), done ? 0xFFE5B869 : 0x33A88864);
+            card.setBackground(bg);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
+            body.addView(card, lp);
+        }
+
+        LinearLayout footer = makeFooterRow();
+        final AlertDialog[] ref = new AlertDialog[1];
+        TextView close = makePillButton("Закрыть", 0xCC241B20, 0x77A88864);
+        close.setOnClickListener(v -> { if (ref[0] != null) ref[0].dismiss(); });
+        footer.addView(close);
+
+        ref[0] = createLonaDialog("Достижения", body, footer);
     }
 
     private void showSettingsDialog() {
