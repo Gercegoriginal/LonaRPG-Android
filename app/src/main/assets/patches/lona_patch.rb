@@ -2,22 +2,26 @@
 
 module LonaOrigInput
   ORIG_UPDATE = Input.method(:update)
-  ORIG_PRESS  = Input.method(:press?)
   @last_frame = -1
 
-  KEY_MAP = {
-    :LEFT  => [0x25],
-    :UP    => [0x26],
-    :RIGHT => [0x27],
-    :DOWN  => [0x28],
-    :C     => [0x0D, 0x20, 0x5A], # Enter, Space, Z
-    :B     => [0x1B, 0x58, 0x60], # Esc, X, Num0
-    :A     => [0x10, 0xA0],       # Shift
-    :X     => [0x41],             # A
-    :Y     => [0x53],             # S
-    :Z     => [0x44],             # D
-    :L     => [0x51],             # Q
-    :R     => [0x57]              # W
+  SDL_VK_MAP = {
+    :LALT   => [0x12, 0xA4], :RALT   => [0x12, 0xA5],
+    :LCTRL  => [0x11, 0xA2], :RCTRL  => [0x11, 0xA3],
+    :LSHIFT => [0x10, 0xA0], :RSHIFT => [0x10, 0xA1],
+    :BACKSPACE => [0x08], :TAB => [0x09], :RETURN => [0x0D],
+    :ESCAPE => [0x1B], :SPACE => [0x20],
+    :LEFT => [0x25], :UP => [0x26], :RIGHT => [0x27], :DOWN => [0x28],
+    :N0 => [0x30], :N1 => [0x31], :N2 => [0x32], :N3 => [0x33], :N4 => [0x34],
+    :N5 => [0x35], :N6 => [0x36], :N7 => [0x37], :N8 => [0x38], :N9 => [0x39],
+    :A => [0x41], :B => [0x42], :C => [0x43], :D => [0x44], :E => [0x45],
+    :F => [0x46], :G => [0x47], :H => [0x48], :I => [0x49], :J => [0x4A],
+    :K => [0x4B], :L => [0x4C], :M => [0x4D], :N => [0x4E], :O => [0x4F],
+    :P => [0x50], :Q => [0x51], :R => [0x52], :S => [0x53], :T => [0x54],
+    :U => [0x55], :V => [0x56], :W => [0x57], :X => [0x58], :Y => [0x59],
+    :Z => [0x5A],
+    :F1 => [0x70], :F2 => [0x71], :F3 => [0x72], :F4 => [0x73],
+    :F5 => [0x74], :F6 => [0x75], :F7 => [0x76], :F8 => [0x77],
+    :F9 => [0x78], :F10 => [0x79], :F11 => [0x7A], :F12 => [0x7B]
   }
 
   def self.fill_keyboard_state(cptr)
@@ -29,23 +33,7 @@ module LonaOrigInput
     return unless cptr
     buf = cptr.bytes
     buf.fill(0)
-    KEY_MAP.each do |sym, vks|
-      if (ORIG_PRESS.call(sym) rescue false)
-        vks.each { |vk| buf[vk] = 0x80 }
-      end
-    end
-    sdl_map = {
-      :LALT   => [0x12, 0xA4], :RALT   => [0x12, 0xA5],
-      :LCTRL  => [0x11, 0xA2], :RCTRL  => [0x11, 0xA3],
-      :LSHIFT => [0x10, 0xA0], :RSHIFT => [0x10, 0xA1],
-      :A => [0x41], :S => [0x53], :D => [0x44],
-      :Q => [0x51], :W => [0x57], :E => [0x45],
-      :R => [0x52], :F => [0x46], :Z => [0x5A],
-      :X => [0x58], :C => [0x43], :SPACE => [0x20],
-      :RETURN => [0x0D], :ESCAPE => [0x1B],
-      :LEFT => [0x25], :UP => [0x26], :RIGHT => [0x27], :DOWN => [0x28]
-    }
-    sdl_map.each do |sym, vks|
+    SDL_VK_MAP.each do |sym, vks|
       if (Input.pressex?(sym) rescue false)
         vks.each { |vk| buf[vk] = 0x80 }
       end

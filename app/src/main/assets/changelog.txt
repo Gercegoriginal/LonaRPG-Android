@@ -1,5 +1,9 @@
-🇷🇺 Что нового (v1.6.0):
-• Добавлены вес (1.0) и описание для кружки пива (ItemBeer)
+🇷🇺 Что нового (v1.6.1):
+• Исправлено переназначение наэкранных кнопок (убрана жёсткая привязка X к отмене и подмена на A)
+• Исправлен двойной выход из меню настроек
+• Отключено дублирование кнопок физического геймпада с клавиатурными биндами
 
-🇬🇧 What's New (v1.6.0):
-• Added weight (1.0) and description for Beer (ItemBeer)
+🇬🇧 What's New (v1.6.1):
+• Fixed on-screen key rebinding (removed hardcoded X->Cancel and forced A mapping)
+• Fixed double-back issue kicking out of the settings menu
+• Disabled duplicate physical gamepad bindings in mkxp-z
