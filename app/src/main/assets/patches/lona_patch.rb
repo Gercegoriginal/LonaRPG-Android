@@ -459,8 +459,13 @@ class Font
 
   def self.lona_with_fallback(val)
     arr = val.is_a?(Array) ? val.dup : [val]
+    if arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
+      arr.unshift("Source Han Sans", "Source Han Sans Bold")
+    end
+    arr << "Source Han Sans" unless arr.include?("Source Han Sans")
+    arr << "Source Han Sans Bold" unless arr.include?("Source Han Sans Bold")
     arr << FALLBACK_FONT unless arr.include?(FALLBACK_FONT)
-    arr
+    arr.uniq
   end
 
   class << self

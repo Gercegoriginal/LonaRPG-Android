@@ -1,5 +1,5 @@
-🇷🇺 Что нового (v1.5.5):
-• Убрано автоматическое создание пустой папки mkxp-z в корне внутренней памяти
+🇷🇺 Что нового (v1.5.6):
+• Исправлено отображение шрифта (квадратики) в корейской локализации (KOR)
 
-🇬🇧 What's New (v1.5.5):
-• Stopped automatically creating the empty mkxp-z folder in internal storage root
+🇬🇧 What's New (v1.5.6):
+• Fixed missing font glyphs (tofu boxes) in Korean localization (KOR)
