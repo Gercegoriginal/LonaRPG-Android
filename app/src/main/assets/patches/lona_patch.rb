@@ -443,6 +443,35 @@ module LonaTextCRLF
   def parse(string)
     super(string.to_s.delete("\r").sub(/\A\uFEFF/, ""))
   end
+
+  def [](key)
+    res = super(key)
+    if (defined?($lang) && $lang.to_s.upcase == "RUS")
+      return "Вода" if key == "DataItem:Water/item_name" && res == key
+      return "\\}Вода, просто чистая вода.\\n\\C[6]SHIFT+EXT навык\\C[0]：Плеснуть водой.\\n" if key == "DataItem:Water/description" && res == key
+      return "Пиво" if key == "DataItem:Beer/item_name" && res == key
+    end
+    res
+  end
+end
+
+class Bitmap
+  unless method_defined?(:lona_orig_draw_text)
+    alias lona_orig_draw_text draw_text
+    def draw_text(*args)
+      if (defined?($lang) && $lang.to_s.upcase == "RUS")
+        idx = args[0].is_a?(Rect) ? 1 : 4
+        if args[idx].is_a?(String)
+          if args[idx] == "ItemBeer"
+            args[idx] = "Пиво"
+          elsif args[idx] == "DataItem:Water/item_name"
+            args[idx] = "Вода"
+          end
+        end
+      end
+      lona_orig_draw_text(*args)
+    end
+  end
 end
 
 module LonaMailCRLF
