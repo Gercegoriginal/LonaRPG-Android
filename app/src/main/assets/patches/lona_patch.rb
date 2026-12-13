@@ -34,13 +34,22 @@ module LonaOrigInput
         vks.each { |vk| buf[vk] = 0x80 }
       end
     end
-    if (Input.pressex?(0xA4) rescue false) || (Input.pressex?(0xA5) rescue false) || (ORIG_PRESS.call(:ALT) rescue false)
-      buf[0x12] = 0x80; buf[0xA4] = 0x80 # ALT (поворот на месте)
+    sdl_map = {
+      :LALT   => [0x12, 0xA4], :RALT   => [0x12, 0xA5],
+      :LCTRL  => [0x11, 0xA2], :RCTRL  => [0x11, 0xA3],
+      :LSHIFT => [0x10, 0xA0], :RSHIFT => [0x10, 0xA1],
+      :A => [0x41], :S => [0x53], :D => [0x44],
+      :Q => [0x51], :W => [0x57], :E => [0x45],
+      :R => [0x52], :F => [0x46], :Z => [0x5A],
+      :X => [0x58], :C => [0x43], :SPACE => [0x20],
+      :RETURN => [0x0D], :ESCAPE => [0x1B],
+      :LEFT => [0x25], :UP => [0x26], :RIGHT => [0x27], :DOWN => [0x28]
+    }
+    sdl_map.each do |sym, vks|
+      if (Input.pressex?(sym) rescue false)
+        vks.each { |vk| buf[vk] = 0x80 }
+      end
     end
-    if (Input.pressex?(0xA2) rescue false) || (Input.pressex?(0xA3) rescue false) || (ORIG_PRESS.call(:CTRL) rescue false)
-      buf[0x11] = 0x80; buf[0xA2] = 0x80 # CTRL (SKIP)
-    end
-    [0x41, 0x53, 0x44, 0x51, 0x57].each { |vk| buf[vk] = 0x80 if (Input.pressex?(vk) rescue false) }
   end
 end
 
@@ -127,6 +136,58 @@ module LonaKGLBridge
   end
 end
 
+
+# LONA_XINPUT_BRIDGE: нативный мост XInputGetState -> mkxp-z Input::Controller (SDL2)
+module LonaXInput
+  BUTTON_MAP = [
+    [:DPAD_UP,       0x0001],
+    [:DPAD_DOWN,     0x0002],
+    [:DPAD_LEFT,     0x0004],
+    [:DPAD_RIGHT,    0x0008],
+    [:START,         0x0010],
+    [:BACK,          0x0020],
+    [:LEFTSTICK,     0x0040],
+    [:RIGHTSTICK,    0x0080],
+    [:LEFTSHOULDER,  0x0100],
+    [:RIGHTSHOULDER, 0x0200],
+    [:A,             0x1000],
+    [:B,             0x2000],
+    [:X,             0x4000],
+    [:Y,             0x8000]
+  ]
+
+  def self.connected?
+    defined?(Input::Controller) && (Input::Controller.connected? rescue false)
+  end
+
+  def self.get_state(user_index, buf)
+    return 1167 if user_index.to_i != 0 || !connected? # ERROR_DEVICE_NOT_CONNECTED
+
+    buttons = 0
+    BUTTON_MAP.each do |sym, mask|
+      buttons |= mask if (Input::Controller.pressex?(sym) rescue false)
+    end
+
+    axes = (Input::Controller.raw_axes rescue nil) || [0, 0, 0, 0, 0, 0]
+    lx = axes[0].to_i.clamp(-32768, 32767)
+    ly = (-axes[1].to_i).clamp(-32768, 32767)
+    rx = axes[2].to_i.clamp(-32768, 32767)
+    ry = (-axes[3].to_i).clamp(-32768, 32767)
+    lt = ((axes[4].to_i * 255) / 32767).clamp(0, 255)
+    rt = ((axes[5].to_i * 255) / 32767).clamp(0, 255)
+
+    pkt = (Graphics.frame_count rescue 1) & 0xFFFFFFFF
+    packed = [pkt, buttons, lt, rt, lx, ly, rx, ry].pack("LSCCssss")
+
+    if buf.is_a?(String)
+      buf[0, packed.bytesize] = packed
+    elsif defined?(DL::CPtr) && buf.is_a?(DL::CPtr)
+      packed.bytes.each_with_index { |b, i| buf.bytes[i] = b if i < buf.bytes.size }
+    end
+    0 # ERROR_SUCCESS
+  end
+end
+
 class Win32API
   def initialize(dll, func, import = "", export = "L", calltype = :stdcall)
     @dll = dll.to_s
@@ -138,6 +199,10 @@ class Win32API
   def call(*args)
     return LonaKGLBridge.dispatch(@func, args) if @is_kgl
     case @func
+    when "XInputGetState"
+      LonaXInput.get_state(args[0], args[1])
+    when "XInputSetState"
+      LonaXInput.connected? ? 0 : 1167
     when "GetKeyboardState"
       LonaOrigInput.fill_keyboard_state(DL::PTRS[args[0].to_i])
       1

@@ -185,6 +185,9 @@ public class Gamepad
 
     public boolean processGamepadEvent(KeyEvent evt)
     {
+        // LONA_SDL_GAMEPAD_PASSTHROUGH: отдаём физический геймпад в SDLControllerManager для XInput/WolfPad
+        if (true) return false;
+
         InputDevice device = evt.getDevice();
 
         if (device == null)
