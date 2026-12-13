@@ -103,6 +103,7 @@ public class BsHubActivity extends Activity {
         }
 
         buildUi();
+        applyGamePatchesIfNeeded();
         refreshDynamicLabels();
 
         if (needsBundledExtract()) {
@@ -190,6 +191,41 @@ public class BsHubActivity extends Activity {
             File f = new File(gameDir(), ".lona_asset_ver");
             try (FileOutputStream fos = new FileOutputStream(f)) {
                 fos.write(String.valueOf(vc).getBytes());
+            }
+        } catch (Exception ignored) {}
+    }
+
+
+    private void copyAssetDir(String assetPath, File destDir) throws Exception {
+        String[] list = getAssets().list(assetPath);
+        if (list == null || list.length == 0) {
+            File parent = destDir.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            try (InputStream in = getAssets().open(assetPath);
+                 FileOutputStream out = new FileOutputStream(destDir)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        } else {
+            if (!destDir.exists()) destDir.mkdirs();
+            for (String child : list) {
+                copyAssetDir(assetPath + "/" + child, new File(destDir, child));
+            }
+        }
+    }
+
+    private void applyGamePatchesIfNeeded() {
+        if (!isGameReady()) return;
+        int curVer = getAppVersionCode();
+        if (getExtractedVersionCode() >= curVer) return;
+        try {
+            String[] top = getAssets().list("game_patches");
+            if (top != null && top.length > 0) {
+                copyAssetDir("game_patches", gameDir());
+            }
+            if (!hasBundledAsset()) {
+                saveExtractedVersionCode(curVer);
             }
         } catch (Exception ignored) {}
     }
@@ -1276,6 +1312,7 @@ public class BsHubActivity extends Activity {
         new Thread(() -> {
             try (InputStream raw = getAssets().open(ASSET_ZIP)) {
                 unzipStream(raw, gameDir(), isUpdate);
+                try { copyAssetDir("game_patches", gameDir()); } catch (Exception ignored) {}
                 saveExtractedVersionCode(getAppVersionCode());
                 runOnUiThread(() -> {
                     mBusy = false;
