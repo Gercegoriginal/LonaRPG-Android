@@ -1016,11 +1016,11 @@ begin
   if File.file?(cred_path)
     txt = File.read(cred_path, encoding: "UTF-8")
     unless txt.include?("Gerceg")
-      inject = "\\{\\{\\{\\{\\{\\{LonaRPG\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)"
+      inject = "\\{\\{\\{\\{\\{\\{LonaRPG\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)\nTester: Мамин⸙ Шнырь (@EgaLadoshka)"
       if txt.include?("\\{\\{\\{\\{\\{\\{LonaRPG")
         txt = txt.sub("\\{\\{\\{\\{\\{\\{LonaRPG", inject)
       else
-        txt = txt.sub("[credits]", "[credits]\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)")
+        txt = txt.sub("[credits]", "[credits]\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)\nTester: Мамин⸙ Шнырь (@EgaLadoshka)")
       end
       File.write(cred_path, txt, encoding: "UTF-8")
     end

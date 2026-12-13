@@ -1385,11 +1385,13 @@ public class BsHubActivity extends Activity {
                 + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
                 + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
                 + "• Автор порта: Gerceg\n"
+                + "• Тестер: Мамин⸙ Шнырь (@EgaLadoshka)\n"
                 + "• Telegram-канал: @gpvkr",
                 "Native Android port of LonaRPG (B.0.10.8.05).\n\n"
                 + "• Engine: mkxp-z (OpenGL ES + native C++ KGL2 lighting & shadows)\n"
                 + "• Full mod support (ModScripts/_Mods) and built-in languages\n"
                 + "• Ported by: Gerceg\n"
+                + "• Tester: Мамин⸙ Шнырь (@EgaLadoshka)\n"
                 + "• Telegram channel: @gpvkr"));
         msg.setTextColor(0xFFE8DED2);
         msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
