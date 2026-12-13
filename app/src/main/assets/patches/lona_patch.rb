@@ -2,7 +2,15 @@
 
 module LonaOrigInput
   ORIG_UPDATE = Input.method(:update)
+  ORIG_PRESS  = Input.method(:press?)
   @last_frame = -1
+
+  DIR_MAP = {
+    :LEFT  => 0x25,
+    :UP    => 0x26,
+    :RIGHT => 0x27,
+    :DOWN  => 0x28
+  }
 
   SDL_VK_MAP = {
     :LALT   => [0x12, 0xA4], :RALT   => [0x12, 0xA5],
@@ -33,6 +41,9 @@ module LonaOrigInput
     return unless cptr
     buf = cptr.bytes
     buf.fill(0)
+    DIR_MAP.each do |sym, vk|
+      buf[vk] = 0x80 if (ORIG_PRESS.call(sym) rescue false)
+    end
     SDL_VK_MAP.each do |sym, vks|
       if (Input.pressex?(sym) rescue false)
         vks.each { |vk| buf[vk] = 0x80 }

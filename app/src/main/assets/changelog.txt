@@ -1,9 +1,5 @@
-🇷🇺 Что нового (v1.6.1):
-• Исправлено переназначение наэкранных кнопок (убрана жёсткая привязка X к отмене и подмена на A)
-• Исправлен двойной выход из меню настроек
-• Отключено дублирование кнопок физического геймпада с клавиатурными биндами
+🇷🇺 Что нового (v1.6.2):
+• Восстановлено движение левым стиком геймпада
 
-🇬🇧 What's New (v1.6.1):
-• Fixed on-screen key rebinding (removed hardcoded X->Cancel and forced A mapping)
-• Fixed double-back issue kicking out of the settings menu
-• Disabled duplicate physical gamepad bindings in mkxp-z
+🇬🇧 What's New (v1.6.2):
+• Restored left analog stick movement on physical gamepads
