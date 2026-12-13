@@ -173,8 +173,14 @@ module LonaXInput
     ly = (-axes[1].to_i).clamp(-32768, 32767)
     rx = axes[2].to_i.clamp(-32768, 32767)
     ry = (-axes[3].to_i).clamp(-32768, 32767)
-    lt = ((axes[4].to_i * 255) / 32767).clamp(0, 255)
-    rt = ((axes[5].to_i * 255) / 32767).clamp(0, 255)
+    trigs = (Input::Controller.axes_trigger rescue nil)
+    if trigs.is_a?(Array) && trigs.size >= 2
+      lt = (trigs[0].to_f.abs * 255).to_i.clamp(0, 255)
+      rt = (trigs[1].to_f.abs * 255).to_i.clamp(0, 255)
+    else
+      lt = ((axes[4].to_i * 255) / 32767).clamp(0, 255)
+      rt = ((axes[5].to_i * 255) / 32767).clamp(0, 255)
+    end
 
     pkt = (Graphics.frame_count rescue 1) & 0xFFFFFFFF
     packed = [pkt, buttons, lt, rt, lx, ly, rx, ry].pack("LSCCssss")
@@ -459,7 +465,8 @@ class Font
 
   def self.lona_with_fallback(val)
     arr = val.is_a?(Array) ? val.dup : [val]
-    if arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
+    is_kor = ((defined?($lang) && $lang.to_s.upcase == "KOR") rescue false)
+    if is_kor || arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
       arr.unshift("Source Han Sans", "Source Han Sans Bold")
     end
     arr << "Source Han Sans" unless arr.include?("Source Han Sans")

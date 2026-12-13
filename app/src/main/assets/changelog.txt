@@ -1,5 +1,7 @@
-🇷🇺 Что нового (v1.5.6):
-• Исправлено отображение шрифта (квадратики) в корейской локализации (KOR)
+🇷🇺 Что нового (v1.5.7):
+• Исправлена работа триггеров геймпада L2 и R2
+• Принудительный выбор шрифта Source Han Sans для корейского языка (KOR)
 
-🇬🇧 What's New (v1.5.6):
-• Fixed missing font glyphs (tofu boxes) in Korean localization (KOR)
+🇬🇧 What's New (v1.5.7):
+• Fixed gamepad L2 and R2 triggers
+• Forced Source Han Sans font priority for Korean (KOR)
