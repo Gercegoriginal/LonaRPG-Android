@@ -22,7 +22,7 @@ android {
         minSdk = 19
         targetSdk = 36
         versionCode = 154
-        versionName = '1.0.0'
+        versionName = '1.5.4'
 
         externalNativeBuild {
             ndkBuild {
