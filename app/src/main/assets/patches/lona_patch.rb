@@ -444,29 +444,46 @@ module LonaTextCRLF
     super(string.to_s.delete("\r").sub(/\A\uFEFF/, ""))
   end
 
+  RUS_FALLBACK = {
+    "DataItem:Water/item_name" => "Вода",
+    "DataItem:Water/description" => "\\}Вода, просто чистая вода.\\n\\C[6]SHIFT+EXT навык\\C[0]：Плеснуть водой.\\n",
+    "DataItem:Beer/item_name" => "Пиво",
+    "menu:mod/ModDismatch1" => "НЕСОВПАДЕНИЕ МОДОВ!!",
+    "menu:mod/ModDismatch2" => "Возможны вылеты или ошибки."
+  }
+
   def [](key)
     res = super(key)
-    if (defined?($lang) && $lang.to_s.upcase == "RUS")
-      return "Вода" if key == "DataItem:Water/item_name" && res == key
-      return "\\}Вода, просто чистая вода.\\n\\C[6]SHIFT+EXT навык\\C[0]：Плеснуть водой.\\n" if key == "DataItem:Water/description" && res == key
-      return "Пиво" if key == "DataItem:Beer/item_name" && res == key
+    if (defined?($lang) && $lang.to_s.upcase == "RUS") && res == key
+      fb = RUS_FALLBACK[key]
+      return fb if fb
     end
     res
   end
 end
 
 class Bitmap
+  RUS_DRAW_MAP = {
+    "ItemBeer" => "Пиво",
+    "DataItem:Water/item_name" => "Вода",
+    "menu:mod/ModDismatch1" => "НЕСОВПАДЕНИЕ МОДОВ!!",
+    "menu:mod/ModDismatch2" => "Возможны вылеты или ошибки.",
+    "!!game_clearn_save_modded!!" => "!!Игра без модов, сейв с модами!!",
+    "game_clearn_save_modded" => "Игра без модов, сейв с модами",
+    "!!game_modded_save_clearn!!" => "!!Игра с модами, сейв без модов!!",
+    "game_modded_save_clearn" => "Игра с модами, сейв без модов",
+    "!!both_modded_but_dismatch!!" => "!!Разный набор модов!!",
+    "both_modded_but_dismatch" => "Разный набор модов"
+  }
+
   unless method_defined?(:lona_orig_draw_text)
     alias lona_orig_draw_text draw_text
     def draw_text(*args)
       if (defined?($lang) && $lang.to_s.upcase == "RUS")
         idx = args[0].is_a?(Rect) ? 1 : 4
         if args[idx].is_a?(String)
-          if args[idx] == "ItemBeer"
-            args[idx] = "Пиво"
-          elsif args[idx] == "DataItem:Water/item_name"
-            args[idx] = "Вода"
-          end
+          rep = RUS_DRAW_MAP[args[idx]]
+          args[idx] = rep if rep
         end
       end
       lona_orig_draw_text(*args)

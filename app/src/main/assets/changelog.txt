@@ -1,5 +1,5 @@
-🇷🇺 Что нового (v1.5.8):
-• Исправлен перевод предметов «Вода» и «Пиво» в русской локализации
+🇷🇺 Что нового (v1.5.9):
+• Исправлен перевод предупреждения о несовпадении модов при загрузке сейва
 
-🇬🇧 What's New (v1.5.8):
-• Fixed missing Russian translations for Water and Beer items
+🇬🇧 What's New (v1.5.9):
+• Fixed Russian translation for the mod mismatch warning screen
