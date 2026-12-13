@@ -1,11 +1,5 @@
-🇷🇺 Что нового (v1.5.4):
-• Полный перевод лаунчера на английский и русский языки
-• Добавлен переключатель языка RU ⇄ EN в правом нижнем углу хаба
-• Окно «Что нового» теперь подстраивается под выбранный язык интерфейса
-• Исправлен заголовок бокового меню в игре
+🇷🇺 Что нового (v1.5.5):
+• Убрано автоматическое создание пустой папки mkxp-z в корне внутренней памяти
 
-🇬🇧 What's New (v1.5.4):
-• Full Russian & English localization of the launcher
-• Added RU ⇄ EN language toggle switch in the bottom-right corner of the hub
-• What's New dialog now matches the selected UI language
-• Fixed in-game side drawer header title
+🇬🇧 What's New (v1.5.5):
+• Stopped automatically creating the empty mkxp-z folder in internal storage root

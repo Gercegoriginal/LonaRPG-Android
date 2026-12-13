@@ -92,6 +92,9 @@ public final class AppPaths
 
     public static File ensure(File dir)
     {
+        if (dir == null || dir.equals(traditional())) {
+            return dir;
+        }
         if (!dir.isDirectory()) {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();

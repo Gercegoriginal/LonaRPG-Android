@@ -263,7 +263,7 @@ public class FileManagerActivity extends Activity
         if (Storage.hasAccess(this)) {
             addLocalLocation(R.drawable.ic_storage, getString(R.string.loc_external), AppPaths.externalRoot(), AppPaths.externalRoot());
             addLocalLocation(R.drawable.ic_folder, AppPaths.traditional().getAbsolutePath(),
-                AppPaths.ensure(AppPaths.traditional()), AppPaths.externalRoot());
+                AppPaths.traditional(), AppPaths.externalRoot());
         } else {
             mDrawer.addItem(R.drawable.ic_storage, getString(R.string.grant_access), () -> Storage.request(this));
         }

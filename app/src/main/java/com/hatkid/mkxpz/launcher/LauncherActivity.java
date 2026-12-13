@@ -86,7 +86,7 @@ public class LauncherActivity extends Activity
         });
         // First start: create the traditional folder when we may
         if (Storage.hasAccess(this))
-            AppPaths.ensure(AppPaths.traditional());
+            // skipped creating /sdcard/mkxp-z
     }
 
     @Override
@@ -382,7 +382,7 @@ public class LauncherActivity extends Activity
                 .show();
             return;
         }
-        AppPaths.ensure(AppPaths.traditional());
+        // skipped creating /sdcard/mkxp-z
         Ui.dialog(this).setTitle(R.string.use_traditional_folder)
             .setMessage(getString(R.string.traditional_ready, AppPaths.traditional().getAbsolutePath()))
             .setPositiveButton(android.R.string.ok, null)
@@ -397,7 +397,7 @@ public class LauncherActivity extends Activity
 
         if (requestCode == Storage.REQUEST_ALL_FILES) {
             if (Storage.hasAccess(this)) {
-                AppPaths.ensure(AppPaths.traditional());
+                // skipped creating /sdcard/mkxp-z
                 if (mPendingLaunch != null) {
                     GameInfo g = mPendingLaunch;
                     mPendingLaunch = null;
@@ -434,7 +434,7 @@ public class LauncherActivity extends Activity
     {
         if (requestCode == Storage.REQUEST_LEGACY) {
             if (Storage.hasAccess(this)) {
-                AppPaths.ensure(AppPaths.traditional());
+                // skipped creating /sdcard/mkxp-z
                 if (mPendingLaunch != null) {
                     GameInfo g = mPendingLaunch;
                     mPendingLaunch = null;
