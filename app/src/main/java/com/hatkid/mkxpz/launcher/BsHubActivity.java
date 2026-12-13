@@ -162,8 +162,42 @@ public class BsHubActivity extends Activity {
         }
     }
 
+    private int getAppVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private int getExtractedVersionCode() {
+        try {
+            File f = new File(gameDir(), ".lona_asset_ver");
+            if (!f.exists()) return -1;
+            byte[] b = new byte[(int) Math.min(f.length(), 32)];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(f)) {
+                int n = fis.read(b);
+                if (n <= 0) return -1;
+                return Integer.parseInt(new String(b, 0, n).trim());
+            }
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private void saveExtractedVersionCode(int vc) {
+        try {
+            File f = new File(gameDir(), ".lona_asset_ver");
+            try (FileOutputStream fos = new FileOutputStream(f)) {
+                fos.write(String.valueOf(vc).getBytes());
+            }
+        } catch (Exception ignored) {}
+    }
+
     private boolean needsBundledExtract() {
-        return hasBundledAsset() && !isGameReady();
+        if (!hasBundledAsset()) return false;
+        if (!isGameReady()) return true;
+        return getExtractedVersionCode() < getAppVersionCode();
     }
 
     private void buildUi() {
@@ -1237,10 +1271,12 @@ public class BsHubActivity extends Activity {
         refreshDynamicLabels();
         mStatusText.setVisibility(View.VISIBLE);
         mProgressBar.setVisibility(View.VISIBLE);
-        mStatusText.setText("Распаковка LonaRPG...");
+        final boolean isUpdate = isGameReady();
+        mStatusText.setText(isUpdate ? "Обновление файлов LonaRPG..." : "Распаковка LonaRPG...");
         new Thread(() -> {
             try (InputStream raw = getAssets().open(ASSET_ZIP)) {
-                unzipStream(raw, gameDir());
+                unzipStream(raw, gameDir(), isUpdate);
+                saveExtractedVersionCode(getAppVersionCode());
                 runOnUiThread(() -> {
                     mBusy = false;
                     mStatusText.setVisibility(View.GONE);
@@ -1259,6 +1295,10 @@ public class BsHubActivity extends Activity {
     }
 
     private void unzipStream(InputStream raw, File destDir) throws Exception {
+        unzipStream(raw, destDir, false);
+    }
+
+    private void unzipStream(InputStream raw, File destDir, boolean preserveUserData) throws Exception {
         if (!destDir.exists()) destDir.mkdirs();
         String destCanon = destDir.getCanonicalPath() + File.separator;
         byte[] buf = new byte[65536];
@@ -1271,6 +1311,13 @@ public class BsHubActivity extends Activity {
                 if (name.isEmpty()) continue;
                 File out = new File(destDir, name);
                 if (!out.getCanonicalPath().startsWith(destCanon)) continue;
+                if (preserveUserData && out.exists()) {
+                    String lower = name.toLowerCase(java.util.Locale.US);
+                    if (lower.startsWith("userdata/") || lower.startsWith("modscripts/_mods/")
+                            || (lower.startsWith("save") && lower.endsWith(".rvdata2"))) {
+                        continue;
+                    }
+                }
                 if (entry.isDirectory()) {
                     out.mkdirs();
                 } else {
