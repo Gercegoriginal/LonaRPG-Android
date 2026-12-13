@@ -1015,7 +1015,8 @@ begin
   cred_path = "Text/Credits.txt"
   if File.file?(cred_path)
     txt = File.read(cred_path, encoding: "UTF-8")
-    unless txt.include?("Gerceg")
+    unless txt.include?("EgaLadoshka")
+      txt = txt.gsub(/\n\{ANDROID PORT.*?(?=\n\{|\z)/m, "")
       inject = "\\{\\{\\{\\{\\{\\{LonaRPG\n\n\\{ANDROID PORT\n\\}Gerceg (@gpvkr)\nTester: Мамин⸙ Шнырь (@EgaLadoshka)"
       if txt.include?("\\{\\{\\{\\{\\{\\{LonaRPG")
         txt = txt.sub("\\{\\{\\{\\{\\{\\{LonaRPG", inject)
