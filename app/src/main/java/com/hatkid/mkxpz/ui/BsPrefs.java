@@ -188,11 +188,11 @@ public final class BsPrefs
 
     public static String getShaderModeLabel(Context ctx) {
         switch (getShaderMode(ctx)) {
-            case SHADER_CAS:    return "CAS Sharpen (Резкость)";
-            case SHADER_SMOOTH: return "Pixel Smooth (Сглаживание)";
-            case SHADER_CRT:    return "CRT Scanlines (Ретро)";
+            case SHADER_CAS:    return isEn(ctx) ? "CAS Sharpen" : "CAS Sharpen (Резкость)";
+            case SHADER_SMOOTH: return isEn(ctx) ? "Pixel Smooth" : "Pixel Smooth (Сглаживание)";
+            case SHADER_CRT:    return isEn(ctx) ? "CRT Scanlines" : "CRT Scanlines (Ретро)";
             case SHADER_OFF:
-            default:            return "Выкл";
+            default:            return isEn(ctx) ? "Off" : "Выкл";
         }
     }
 }

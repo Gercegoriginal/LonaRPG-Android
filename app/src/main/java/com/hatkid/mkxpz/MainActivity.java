@@ -517,7 +517,7 @@ public class MainActivity extends SDLActivity
         boolean ruBtns = com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(this);
 
         mDrawer.clearItems();
-        mDrawer.addHeader("Red Hood's Woods", en ? "Android Port by Gerceg" : "Порт разработал: Gerceg");
+        mDrawer.addHeader("LonaRPG", en ? "Android Port by Gerceg" : "Порт разработал: Gerceg");
 
         // Раздел 1: Игра
         mDrawer.addSection(en ? "Game" : "Игра");
