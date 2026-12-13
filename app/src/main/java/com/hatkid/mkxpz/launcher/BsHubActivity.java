@@ -1381,25 +1381,15 @@ public class BsHubActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         TextView msg = new TextView(this);
         msg.setText(tr(
-                "Нативный порт LonaRPG (B.0.10.8.05) на Android.
-
-"
-                + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)
-"
-                + "• Поддержка модов (ModScripts/_Mods) и встроенных языков
-"
-                + "• Автор порта: Gerceg
-"
+                "Нативный порт LonaRPG (B.0.10.8.05) на Android.\n\n"
+                + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
+                + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
+                + "• Автор порта: Gerceg\n"
                 + "• Telegram-канал: @gpvkr",
-                "Native Android port of LonaRPG (B.0.10.8.05).
-
-"
-                + "• Engine: mkxp-z (OpenGL ES + native C++ KGL2 lighting & shadows)
-"
-                + "• Full mod support (ModScripts/_Mods) and built-in languages
-"
-                + "• Ported by: Gerceg
-"
+                "Native Android port of LonaRPG (B.0.10.8.05).\n\n"
+                + "• Engine: mkxp-z (OpenGL ES + native C++ KGL2 lighting & shadows)\n"
+                + "• Full mod support (ModScripts/_Mods) and built-in languages\n"
+                + "• Ported by: Gerceg\n"
                 + "• Telegram channel: @gpvkr"));
         msg.setTextColor(0xFFE8DED2);
         msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
