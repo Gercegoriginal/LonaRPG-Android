@@ -497,11 +497,28 @@ module LonaMailCRLF
   end
 end
 
+module LonaItemBeerFix
+  def load_database
+    super
+    begin
+      if defined?($data_ItemName) && $data_ItemName && $data_ItemName["ItemBeer"]
+        beer = $data_ItemName["ItemBeer"]
+        beer.instance_variable_set(:@weight, 1.0) if beer.weight.to_f <= 0.0
+        beer.instance_variable_set(:@name, "DataItem:Beer/item_name") if beer.name.to_s.empty? || beer.name == "ItemBeer"
+        beer.instance_variable_set(:@description, "DataItem:Beer/description") if beer.description.to_s.empty?
+      end
+    rescue
+    end
+  end
+end
+
 TracePoint.new(:end) do |tp|
   if tp.self.name == "Text" && tp.self.method_defined?(:parse)
     tp.self.prepend(LonaTextCRLF)
   elsif tp.self.name == "MailText" && tp.self.method_defined?(:decode_text)
     tp.self.prepend(LonaMailCRLF)
+  elsif tp.self.name == "DataManager" && tp.self.respond_to?(:load_database)
+    tp.self.singleton_class.prepend(LonaItemBeerFix)
   end
 end.enable
 

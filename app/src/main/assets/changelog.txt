@@ -1,5 +1,5 @@
-🇷🇺 Что нового (v1.5.9):
-• Исправлен перевод предупреждения о несовпадении модов при загрузке сейва
+🇷🇺 Что нового (v1.6.0):
+• Добавлены вес (1.0) и описание для кружки пива (ItemBeer)
 
-🇬🇧 What's New (v1.5.9):
-• Fixed Russian translation for the mod mismatch warning screen
+🇬🇧 What's New (v1.6.0):
+• Added weight (1.0) and description for Beer (ItemBeer)
