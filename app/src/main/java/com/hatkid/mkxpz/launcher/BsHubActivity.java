@@ -104,6 +104,7 @@ public class BsHubActivity extends Activity {
 
         buildUi();
         applyGamePatchesIfNeeded();
+        showChangelogIfUpdated();
         refreshDynamicLabels();
 
         if (needsBundledExtract()) {
@@ -223,10 +224,61 @@ public class BsHubActivity extends Activity {
             String[] top = getAssets().list("game_patches");
             if (top != null && top.length > 0) {
                 copyAssetDir("game_patches", gameDir());
+                final String vName = getAppVersionName();
+                runOnUiThread(() -> Toast.makeText(this, "Обновление v" + vName + " применено!", Toast.LENGTH_LONG).show());
             }
             if (!hasBundledAsset()) {
                 saveExtractedVersionCode(curVer);
             }
+        } catch (Exception ignored) {}
+    }
+
+
+    private String getAppVersionName() {
+        try {
+            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return vn != null ? vn : String.valueOf(getAppVersionCode());
+        } catch (Exception e) {
+            return String.valueOf(getAppVersionCode());
+        }
+    }
+
+    private void showChangelogIfUpdated() {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("lona_hub_meta", MODE_PRIVATE);
+            int curVer = getAppVersionCode();
+            int seenVer = sp.getInt("last_changelog_ver", -1);
+            if (seenVer >= curVer) return;
+
+            String text;
+            try (InputStream in = getAssets().open("changelog.txt");
+                 java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) baos.write(buf, 0, n);
+                text = baos.toString("UTF-8").trim();
+            }
+            if (text.isEmpty()) return;
+
+            sp.edit().putInt("last_changelog_ver", curVer).apply();
+
+            final String finalText = text;
+            final String title = "LonaRPG v" + getAppVersionName() + " — Что нового / What's New";
+            runOnUiThread(() -> {
+                android.widget.ScrollView sv = new android.widget.ScrollView(this);
+                android.widget.TextView tv = new android.widget.TextView(this);
+                tv.setText(finalText);
+                tv.setTextColor(0xFFEEEEEE);
+                tv.setTextSize(14f);
+                int pad = (int) (18 * getResources().getDisplayMetrics().density);
+                tv.setPadding(pad, pad, pad, pad);
+                sv.addView(tv);
+                new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(title)
+                        .setView(sv)
+                        .setPositiveButton("OK", null)
+                        .show();
+            });
         } catch (Exception ignored) {}
     }
 

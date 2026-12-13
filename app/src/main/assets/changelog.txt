@@ -1,0 +1,17 @@
+🇷🇺 Что нового (v1.5.3):
+• Добавлено окно списка изменений при обновлении версии
+• Добавлено уведомление (Toast) при автоматическом накатывании патчей игры
+• Полная поддержка физических геймпадов (нативный мост SDL2 → XInput / WolfPad)
+• Автоопределение геймпада, активация меню «Геймпад» и переключение интерфейса
+• Исправлена работа экранных кнопок (переведены на SDL-коды)
+• Исправлен предмет «Бутылка Пива» (добавлен русский перевод и вес 2)
+• Безопасное автообновление файлов игры без удаления сейвов и модов
+
+🇬🇧 What's New (v1.5.3):
+• Added bilingual What's New dialog on version updates
+• Added Toast notification when bundled game patches are applied
+• Full physical gamepad support (native SDL2 → XInput / WolfPad bridge)
+• Auto-detection of controllers, active Gamepad menu, and Controller UI switching
+• Fixed non-working on-screen overlay buttons (switched to SDL keycodes)
+• Fixed Bottled Beer item (added localization and weight = 2)
+• Safe auto-patching of game files while preserving saves and mods
