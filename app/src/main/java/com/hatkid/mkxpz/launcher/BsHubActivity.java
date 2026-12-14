@@ -570,7 +570,54 @@ public class BsHubActivity extends Activity {
         }
     }
 
+    private void sanitizeLonaIniForAndroid() {
+        File ini = lonaIniFile();
+        if (!ini.isFile()) return;
+        try {
+            String[] zeroKeys = {
+                "precachelonaallbitmaps",
+                "precachelonaposebitmaps",
+                "precachelonachcgbitmaps",
+                "precachenpcprtbitmaps",
+                "disablepartsclear",
+                "disablechsmaterialclear",
+                "disablechsdatacacheclear"
+            };
+            StringBuilder sb = new StringBuilder();
+            boolean changed = false;
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(ini), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String t = line.trim();
+                    int eq = t.indexOf('=');
+                    if (eq > 0 && !t.startsWith("[") && !t.startsWith(";")) {
+                        String key = t.substring(0, eq).trim();
+                        String low = key.toLowerCase(java.util.Locale.US);
+                        String val = t.substring(eq + 1).trim();
+                        boolean forceZero = false;
+                        for (String zk : zeroKeys) {
+                            if (low.equals(zk)) { forceZero = true; break; }
+                        }
+                        if (forceZero && !"0".equals(val)) {
+                            sb.append(key).append(" = 0\n");
+                            changed = true;
+                            continue;
+                        }
+                    }
+                    sb.append(line).append("\n");
+                }
+            }
+            if (changed) {
+                try (FileOutputStream fos = new FileOutputStream(ini)) {
+                    fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void launchGame() {
+        sanitizeLonaIniForAndroid();
         Intent i = new Intent(this, MainActivity.class);
         i.putExtra(MainActivity.EXTRA_GAME_PATH, gameDir().getAbsolutePath());
         i.putExtra(MainActivity.EXTRA_GAME_TITLE, "LonaRPG");
