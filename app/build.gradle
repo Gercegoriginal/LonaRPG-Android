@@ -21,8 +21,8 @@ android {
         // Android 4.4 KitKat (32-bit ABIs). 64-bit ABIs need Android 5.0+.
         minSdk = 19
         targetSdk = 36
-        versionCode = 178
-        versionName = '1.7.8'
+        versionCode = 179
+        versionName = '1.7.9'
 
         externalNativeBuild {
             ndkBuild {

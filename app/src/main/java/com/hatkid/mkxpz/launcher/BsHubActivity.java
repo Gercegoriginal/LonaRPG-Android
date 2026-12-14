@@ -1505,6 +1505,10 @@ public class BsHubActivity extends Activity {
                     mProgressBar.setVisibility(View.GONE);
                     refreshDynamicLabels();
                     Toast.makeText(this, tr("LonaRPG готова к запуску!", "LonaRPG is ready to play!"), Toast.LENGTH_SHORT).show();
+                    SharedPreferences spDone = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    if (!spDone.getBoolean("asked_launcher_mode", false)) {
+                        showFirstRunLauncherPrompt(spDone);
+                    }
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
