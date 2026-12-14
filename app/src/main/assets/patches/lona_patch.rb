@@ -644,17 +644,23 @@ module LonaMailCRLF
 end
 
 module LonaItemBeerFix
-  def load_database
-    LONA_MAIN_TP.disable if defined?(LONA_MAIN_TP) && LONA_MAIN_TP.enabled?
-    super
-    begin
-      if defined?($data_ItemName) && $data_ItemName && $data_ItemName["ItemBeer"]
-        beer = $data_ItemName["ItemBeer"]
-        beer.instance_variable_set(:@weight, 1.0) if beer.weight.to_f <= 0.0
-        beer.instance_variable_set(:@name, "DataItem:Beer/item_name") if beer.name.to_s.empty? || beer.name == "ItemBeer"
-        beer.instance_variable_set(:@description, "DataItem:Beer/description") if beer.description.to_s.empty?
+  def self.apply(dm)
+    sc = dm.singleton_class
+    return if sc.method_defined?(:lona_orig_load_database)
+    sc.send(:alias_method, :lona_orig_load_database, :load_database)
+    sc.send(:define_method, :load_database) do
+      LONA_MAIN_TP.disable if defined?(LONA_MAIN_TP) && LONA_MAIN_TP.enabled?
+      res = lona_orig_load_database
+      begin
+        if defined?($data_ItemName) && $data_ItemName && $data_ItemName["ItemBeer"]
+          beer = $data_ItemName["ItemBeer"]
+          beer.instance_variable_set(:@weight, 1.0) if beer.weight.to_f <= 0.0
+          beer.instance_variable_set(:@name, "DataItem:Beer/item_name") if beer.name.to_s.empty? || beer.name == "ItemBeer"
+          beer.instance_variable_set(:@description, "DataItem:Beer/description") if beer.description.to_s.empty?
+        end
+      rescue
       end
-    rescue
+      res
     end
   end
 end
@@ -669,7 +675,7 @@ LONA_MAIN_TP = TracePoint.new(:end) do |tp|
     tp.self.prepend(LonaMailCRLF)
     lona_tp_done[:mail] = true
   elsif !lona_tp_done[:dm] && n == "DataManager" && tp.self.respond_to?(:load_database)
-    tp.self.singleton_class.prepend(LonaItemBeerFix)
+    LonaItemBeerFix.apply(tp.self)
     lona_tp_done[:dm] = true
   elsif !lona_tp_done[:kgl_drm] && n == "LonaRPGRUS_KGL_Patch"
     tp.self.define_singleton_method(:authorized?) { true }
