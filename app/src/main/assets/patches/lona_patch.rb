@@ -93,6 +93,33 @@ unless defined?(DL)
   end
 end
 
+module LonaKGLNativePrepend
+  def version; KGLNative.version; end
+  def load; KGLNative.load; end
+  def blank(bitmap); bitmap ? KGLNative.blank(bitmap) : 0; end
+  def clear(bitmap, color)
+    return 0 unless bitmap
+    c = color.is_a?(Integer) ? color : compressBGRA(color)
+    c = c.to_i & 0xFFFFFFFF
+    c -= 0x100000000 if c >= 0x80000000
+    KGLNative.clear(bitmap, c)
+  end
+  def invert(bitmap); bitmap ? KGLNative.invert(bitmap) : 0; end
+  def clone(target, source); (target && source) ? KGLNative.clone(target, source) : 0; end
+  def compressAlpha(bitmap); bitmap ? KGLNative.compress_alpha(bitmap) : 0; end
+  def bindFramebuffer(bitmap); bitmap ? KGLNative.bind_framebuffer(bitmap) : 0; end
+  def unbindFramebuffer; KGLNative.unbind_framebuffer; end
+  def clearFramebuffer; KGLNative.clear_framebuffer; end
+  def bindShadowbuffer(bitmap); bitmap ? KGLNative.bind_shadowbuffer(bitmap) : 0; end
+  def unbindShadowbuffer; KGLNative.unbind_shadowbuffer; end
+  def lightBlending(enabled); KGLNative.light_blending(enabled ? (enabled == true ? 1 : enabled.to_i) : 0); end
+  def softShadows(enabled); KGLNative.soft_shadows(enabled ? (enabled == true ? 1 : enabled.to_i) : 0); end
+  def lightShader(light, tx, ty, opacity); light ? KGLNative.light_shader(light, tx.to_i, ty.to_i, opacity.to_i) : 0; end
+  def shadowShaderH(x1, x2, y); KGLNative.shadow_shader_h(x1.to_i, x2.to_i, y.to_i); end
+  def shadowShaderV(y1, y2, x); KGLNative.shadow_shader_v(y1.to_i, y2.to_i, x.to_i); end
+  def shadowShaderW(y1, y2, x); KGLNative.shadow_shader_w(y1.to_i, y2.to_i, x.to_i); end
+end
+
 module LonaKGLBridge
   def self.bmp(id)
     return nil if id.nil?
@@ -272,19 +299,93 @@ class Bitmap
 end
 
 # Замена рекурсивного JSON.next_token на цикл (фикс SystemStackError на Android)
-LONA_C_JSON_PARSE = begin
-  require "json"
-  defined?(::JSON) && ::JSON.respond_to?(:parse) ? ::JSON.method(:parse) : nil
-rescue Exception
-  nil
+module LonaFastJson
+  class ParseError < StandardError; end
+  TOKEN_RE = /"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\/|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true\b|false\b|null\b|[\{\}\[\]:,]/
+  ESC_MAP = { '"' => '"', '\\' => '\\', '/' => '/', 'b' => "\b", 'f' => "\f", 'n' => "\n", 'r' => "\r", 't' => "\t" }
+
+  def self.parse(str)
+    return nil unless str.is_a?(String)
+    tokens = []
+    str.scan(TOKEN_RE) do |tok|
+      next if tok.getbyte(0) == 47
+      tokens << tok
+    end
+    raise ParseError if tokens.empty?
+    val, idx = parse_val(tokens, 0)
+    raise ParseError unless idx == tokens.length
+    val
+  end
+
+  def self.unescape(tok)
+    s = tok.byteslice(1, tok.bytesize - 2)
+    return s unless s.include?("\\")
+    s.gsub(/\\(?:u([0-9a-fA-F]{4})|(["\\\/bfnrt]))/) { $1 ? [$1.to_i(16)].pack("U") : ESC_MAP[$2] }
+  end
+
+  def self.parse_val(tokens, i)
+    tok = tokens[i]
+    raise ParseError unless tok
+    b = tok.getbyte(0)
+    if b == 34
+      [unescape(tok), i + 1]
+    elsif b == 123
+      h = {}
+      i += 1
+      return [h, i + 1] if tokens[i] == "}"
+      loop do
+        k = tokens[i]
+        raise ParseError unless k && k.getbyte(0) == 34
+        raise ParseError unless tokens[i + 1] == ":"
+        v, i = parse_val(tokens, i + 2)
+        h[unescape(k)] = v
+        sep = tokens[i]
+        if sep == ","
+          i += 1
+          return [h, i + 1] if tokens[i] == "}"
+        elsif sep == "}"
+          return [h, i + 1]
+        else
+          raise ParseError
+        end
+      end
+    elsif b == 91
+      a = []
+      i += 1
+      return [a, i + 1] if tokens[i] == "]"
+      loop do
+        v, i = parse_val(tokens, i)
+        a << v
+        sep = tokens[i]
+        if sep == ","
+          i += 1
+          return [a, i + 1] if tokens[i] == "]"
+        elsif sep == "]"
+          return [a, i + 1]
+        else
+          raise ParseError
+        end
+      end
+    elsif tok == "true"
+      [true, i + 1]
+    elsif tok == "false"
+      [false, i + 1]
+    elsif tok == "null"
+      [nil, i + 1]
+    elsif (b >= 48 && b <= 57) || b == 45
+      num = (tok.include?(".") || tok.include?("e") || tok.include?("E")) ? tok.to_f : tok.to_i
+      [num, i + 1]
+    else
+      raise ParseError
+    end
+  end
 end
 
 module LonaJsonPatch
   def decode(str)
-    if LONA_C_JSON_PARSE && str.is_a?(String)
+    if str.is_a?(String)
       begin
-        clean = str.sub(/\A\uFEFF/, "")
-        return LONA_C_JSON_PARSE.call(clean) unless clean.include?("//")
+        return LonaFastJson.parse(str)
       rescue Exception
       end
     end
@@ -544,6 +645,7 @@ end
 
 module LonaItemBeerFix
   def load_database
+    LONA_MAIN_TP.disable if defined?(LONA_MAIN_TP) && LONA_MAIN_TP.enabled?
     super
     begin
       if defined?($data_ItemName) && $data_ItemName && $data_ItemName["ItemBeer"]
@@ -558,7 +660,7 @@ module LonaItemBeerFix
 end
 
 lona_tp_done = {}
-TracePoint.new(:end) do |tp|
+LONA_MAIN_TP = TracePoint.new(:end) do |tp|
   n = tp.self.name
   if !lona_tp_done[:text] && n == "Text" && tp.self.method_defined?(:parse)
     tp.self.prepend(LonaTextCRLF)
@@ -569,11 +671,13 @@ TracePoint.new(:end) do |tp|
   elsif !lona_tp_done[:dm] && n == "DataManager" && tp.self.respond_to?(:load_database)
     tp.self.singleton_class.prepend(LonaItemBeerFix)
     lona_tp_done[:dm] = true
-  elsif n == "Scene_MapTitle"
-    tp.disable
+  elsif !lona_tp_done[:kgl] && n == "KGL" && defined?(KGLNative) && tp.self.respond_to?(:bgra_to_color)
+    tp.self.singleton_class.prepend(LonaKGLNativePrepend)
+    lona_tp_done[:kgl] = true
   end
-  tp.disable if lona_tp_done.size >= 3
-end.enable
+  tp.disable if lona_tp_done.size >= 4
+end
+LONA_MAIN_TP.enable
 
 # Фоллбэк на VL Gothic для стрелок и спецсимволов (фикс квадратиков □ в тексте)
 class Font
