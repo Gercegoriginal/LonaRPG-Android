@@ -368,9 +368,9 @@ module LonaFS
 end
 
 module LonaFilePatch
-  def exist?(path); super(LonaFS.resolve(path)); end
+  def exist?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
   alias exists? exist?
-  def file?(path); super(LonaFS.resolve(path)); end
+  def file?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
   def directory?(path); super(LonaFS.resolve(path)); end
   def size(path); super(LonaFS.resolve(path)); end
   def size?(path); super(LonaFS.resolve(path)); end
