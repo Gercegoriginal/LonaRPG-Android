@@ -368,9 +368,9 @@ module LonaFS
 end
 
 module LonaFilePatch
-  def exist?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
+  def exist?(path); super(LonaFS.resolve(path)); end
   alias exists? exist?
-  def file?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
+  def file?(path); super(LonaFS.resolve(path)); end
   def directory?(path); super(LonaFS.resolve(path)); end
   def size(path); super(LonaFS.resolve(path)); end
   def size?(path); super(LonaFS.resolve(path)); end
@@ -925,7 +925,7 @@ module LonaScreenPrepend
 
   def android_res_index
     if @android_res_idx.nil?
-      saved = (defined?($LonaINI) && $LonaINI && $LonaINI["Screen"]) ? $LonaINI["Screen"]["AndroidResIdx"].to_i : 0
+      saved = (defined?($LonaINI) && $LonaINI) ? $LonaINI["Screen"]["AndroidResIdx"].to_i : 2
       @android_res_idx = saved.clamp(0, ANDROID_RES_LIST.length - 1)
     end
     @android_res_idx
