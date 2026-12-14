@@ -272,7 +272,25 @@ class Bitmap
 end
 
 # Замена рекурсивного JSON.next_token на цикл (фикс SystemStackError на Android)
+LONA_C_JSON_PARSE = begin
+  require "json"
+  defined?(::JSON) && ::JSON.respond_to?(:parse) ? ::JSON.method(:parse) : nil
+rescue Exception
+  nil
+end
+
 module LonaJsonPatch
+  def decode(str)
+    if LONA_C_JSON_PARSE && str.is_a?(String)
+      begin
+        clean = str.sub(/\A\uFEFF/, "")
+        return LONA_C_JSON_PARSE.call(clean) unless clean.include?("//")
+      rescue Exception
+      end
+    end
+    super(str)
+  end
+
   def next_token(debug = 0)
     loop do
       return self::TOKEN_NONE if @index >= @length
@@ -327,13 +345,22 @@ module LonaFS
   ORIG_EXIST = File.method(:exist?)
   ORIG_DIR   = File.method(:directory?)
   @cache = {}
+  @dir_cache = {}
+  @miss_cache = {}
 
   def self.resolve(path, write_mode = false)
     return path unless path.is_a?(String)
     p = path.tr("\\", "/")
+    if write_mode
+      @dir_cache.clear
+      @miss_cache.clear
+    end
     return p if ORIG_EXIST.call(p)
     key = p.downcase
-    return @cache[key] if !write_mode && @cache[key] && ORIG_EXIST.call(@cache[key])
+    unless write_mode
+      return @cache[key] if @cache[key] && ORIG_EXIST.call(@cache[key])
+      return p if @miss_cache[key]
+    end
 
     parts = p.split("/")
     cur = p.start_with?("/") ? "/" : "."
@@ -349,11 +376,20 @@ module LonaFS
       if ORIG_EXIST.call(cand)
         cur = cand
       elsif ORIG_DIR.call(cur)
-        low = seg.downcase
-        match = (Dir.entries(cur) rescue []).find { |e| e.downcase == low }
-        return p unless match
+        map = @dir_cache[cur]
+        unless map
+          map = {}
+          (Dir.entries(cur) rescue []).each { |e| map[e.downcase] = e }
+          @dir_cache[cur] = map
+        end
+        match = map[seg.downcase]
+        unless match
+          @miss_cache[key] = true unless write_mode
+          return p
+        end
         cur = (cur == "." ? match : (cur == "/" ? "/#{match}" : "#{cur}/#{match}"))
       else
+        @miss_cache[key] = true unless write_mode
         return p
       end
       i += 1
@@ -943,7 +979,8 @@ module LonaScreenPrepend
 
   def android_res_index
     if @android_res_idx.nil?
-      saved = (defined?($LonaINI) && $LonaINI) ? $LonaINI["Screen"]["AndroidResIdx"].to_i : 2
+      raw_idx = (defined?($LonaINI) && $LonaINI && $LonaINI["Screen"]) ? $LonaINI["Screen"]["AndroidResIdx"] : nil
+      saved = (raw_idx.nil? || raw_idx.to_s.strip.empty?) ? 2 : raw_idx.to_i
       @android_res_idx = saved.clamp(0, ANDROID_RES_LIST.length - 1)
     end
     @android_res_idx
