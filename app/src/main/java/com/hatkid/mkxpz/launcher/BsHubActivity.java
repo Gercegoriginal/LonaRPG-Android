@@ -392,6 +392,10 @@ public class BsHubActivity extends Activity {
         achBtn.setOnClickListener(v -> showAchievementsDialog());
         sidebar.addView(achBtn, menuLp(8));
 
+        TextView verBtn = makeMenuButton(tr("Сменить версию (.zip)", "Switch Version (.zip)"), false);
+        verBtn.setOnClickListener(v -> pickCustomGameZip());
+        sidebar.addView(verBtn, menuLp(8));
+
         TextView settingsBtn = makeMenuButton(tr("Настройки", "Settings"), false);
         settingsBtn.setOnClickListener(v -> showSettingsDialog());
         sidebar.addView(settingsBtn, menuLp(2));
@@ -1381,13 +1385,13 @@ public class BsHubActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         TextView msg = new TextView(this);
         msg.setText(tr(
-                "Нативный порт LonaRPG (B.0.10.8.05) на Android.\n\n"
+                "Нативный порт LonaRPG (" + readInstalledGameVersion() + ") на Android.\n\n"
                 + "• Движок: mkxp-z (OpenGL ES + нативный C++ рендер света и теней KGL2)\n"
                 + "• Поддержка модов (ModScripts/_Mods) и встроенных языков\n"
                 + "• Автор порта: Gerceg\n"
                 + "• Тестер: Мамин⸙ Шнырь (@EgaLadoshka)\n"
                 + "• Telegram-канал: @gpvkr",
-                "Native Android port of LonaRPG (B.0.10.8.05).\n\n"
+                "Native Android port of LonaRPG (" + readInstalledGameVersion() + ").\n\n"
                 + "• Engine: mkxp-z (OpenGL ES + native C++ KGL2 lighting & shadows)\n"
                 + "• Full mod support (ModScripts/_Mods) and built-in languages\n"
                 + "• Ported by: Gerceg\n"
@@ -1416,6 +1420,58 @@ public class BsHubActivity extends Activity {
         ref[0] = createLonaDialog(tr("О порте LonaRPG", "About LonaRPG Port"), body, footer);
     }
 
+    private void pickCustomGameZip() {
+        if (mBusy) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        startActivityForResult(intent, REQ_IMPORT_GAME_ZIP);
+    }
+
+    private String readInstalledGameVersion() {
+        File ini = new File(gameDir(), "Game.ini");
+        if (ini.isFile()) {
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(ini))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String t = line.trim();
+                    if (t.toLowerCase(java.util.Locale.US).startsWith("title=")) {
+                        String val = t.substring(6).trim();
+                        if (!val.isEmpty()) return val;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return "Universal";
+    }
+
+    private void deleteRec(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File c : kids) deleteRec(c);
+        }
+        f.delete();
+    }
+
+    private void cleanGameFilesKeepUserData(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        String[] wipeDirs = {"Data", "Graphics", "Audio", "Text", "Fonts", "System"};
+        for (String d : wipeDirs) deleteRec(new File(dir, d));
+        File ms = new File(dir, "ModScripts");
+        if (ms.isDirectory()) {
+            File[] kids = ms.listFiles();
+            if (kids != null) {
+                for (File c : kids) {
+                    String low = c.getName().toLowerCase(java.util.Locale.US);
+                    if (low.equals("_mods") || low.equals("_mods_disabled")) continue;
+                    deleteRec(c);
+                }
+            }
+        }
+    }
+
     private void extractBundledAsset() {
         mBusy = true;
         refreshDynamicLabels();
@@ -1425,6 +1481,7 @@ public class BsHubActivity extends Activity {
         mStatusText.setText(isUpdate ? tr("Обновление файлов LonaRPG...", "Updating LonaRPG files...") : tr("Распаковка LonaRPG...", "Extracting LonaRPG..."));
         new Thread(() -> {
             try (InputStream raw = getAssets().open(ASSET_ZIP)) {
+                if (isUpdate) cleanGameFilesKeepUserData(gameDir());
                 unzipStream(raw, gameDir(), isUpdate);
                 try { copyAssetDir("game_patches", gameDir()); } catch (Exception ignored) {}
                 saveExtractedVersionCode(getAppVersionCode());
@@ -1458,7 +1515,30 @@ public class BsHubActivity extends Activity {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 String name = entry.getName().replace('\\', '/');
-                if (name.startsWith("LonaRPG/")) name = name.substring("LonaRPG/".length());
+                while (name.startsWith("/")) name = name.substring(1);
+                String[] parts = name.split("/");
+                int rootIdx = -1;
+                for (int pi = 0; pi < parts.length; pi++) {
+                    String seg = parts[pi].toLowerCase(java.util.Locale.US);
+                    if (seg.equals("game.ini") || seg.equals("data") || seg.equals("graphics")
+                            || seg.equals("audio") || seg.equals("fonts") || seg.equals("text")
+                            || seg.equals("modscripts") || seg.equals("userdata") || seg.equals("system")
+                            || seg.equals("patches.json") || seg.equals("settings.json")) {
+                        rootIdx = pi;
+                        break;
+                    }
+                }
+                if (rootIdx > 0) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int pi = rootIdx; pi < parts.length; pi++) {
+                        if (pi > rootIdx) sb.append('/');
+                        sb.append(parts[pi]);
+                    }
+                    if (entry.isDirectory()) sb.append('/');
+                    name = sb.toString();
+                } else if (rootIdx == -1 && parts.length > 1) {
+                    name = name.substring(name.indexOf('/') + 1);
+                }
                 if (name.isEmpty()) continue;
                 File out = new File(destDir, name);
                 if (!out.getCanonicalPath().startsWith(destCanon)) continue;
@@ -1506,7 +1586,10 @@ public class BsHubActivity extends Activity {
             mStatusText.setText(tr("Импорт архива игры...", "Importing game archive..."));
             new Thread(() -> {
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    unzipStream(in, gameDir());
+                    boolean hadGame = isGameReady();
+                    if (hadGame) cleanGameFilesKeepUserData(gameDir());
+                    unzipStream(in, gameDir(), hadGame);
+                    saveExtractedVersionCode(getAppVersionCode());
                     runOnUiThread(() -> {
                         mBusy = false;
                         mStatusText.setVisibility(View.GONE);
