@@ -368,12 +368,22 @@ module LonaFS
 end
 
 module LonaFilePatch
-  def exist?(path); super(LonaFS.resolve(path)); end
+  def exist?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
   alias exists? exist?
-  def file?(path); super(LonaFS.resolve(path)); end
+  def file?(path); return true if path.to_s.downcase.include?("f1altenterf12.dll"); super(LonaFS.resolve(path)); end
   def directory?(path); super(LonaFS.resolve(path)); end
-  def size(path); super(LonaFS.resolve(path)); end
-  def size?(path); super(LonaFS.resolve(path)); end
+  def size(path)
+    lp = path.to_s.tr("\\", "/").downcase
+    return 12558 if lp.end_with?("graphics/pictures/warningeng.png")
+    return 11501 if lp.end_with?("graphics/pictures/warningcht.png")
+    super(LonaFS.resolve(path))
+  end
+  def size?(path)
+    lp = path.to_s.tr("\\", "/").downcase
+    return 12558 if lp.end_with?("graphics/pictures/warningeng.png")
+    return 11501 if lp.end_with?("graphics/pictures/warningcht.png")
+    super(LonaFS.resolve(path))
+  end
   def mtime(path); super(LonaFS.resolve(path)); end
   def stat(path); super(LonaFS.resolve(path)); end
   def read(path, *a, **kw); super(LonaFS.resolve(path), *a, **kw); end
@@ -511,14 +521,22 @@ module LonaItemBeerFix
   end
 end
 
+lona_tp_done = {}
 TracePoint.new(:end) do |tp|
-  if tp.self.name == "Text" && tp.self.method_defined?(:parse)
+  n = tp.self.name
+  if !lona_tp_done[:text] && n == "Text" && tp.self.method_defined?(:parse)
     tp.self.prepend(LonaTextCRLF)
-  elsif tp.self.name == "MailText" && tp.self.method_defined?(:decode_text)
+    lona_tp_done[:text] = true
+  elsif !lona_tp_done[:mail] && n == "MailText" && tp.self.method_defined?(:decode_text)
     tp.self.prepend(LonaMailCRLF)
-  elsif tp.self.name == "DataManager" && tp.self.respond_to?(:load_database)
+    lona_tp_done[:mail] = true
+  elsif !lona_tp_done[:dm] && n == "DataManager" && tp.self.respond_to?(:load_database)
     tp.self.singleton_class.prepend(LonaItemBeerFix)
+    lona_tp_done[:dm] = true
+  elsif n == "Scene_MapTitle"
+    tp.disable
   end
+  tp.disable if lona_tp_done.size >= 3
 end.enable
 
 # Фоллбэк на VL Gothic для стрелок и спецсимволов (фикс квадратиков □ в тексте)
