@@ -671,11 +671,14 @@ LONA_MAIN_TP = TracePoint.new(:end) do |tp|
   elsif !lona_tp_done[:dm] && n == "DataManager" && tp.self.respond_to?(:load_database)
     tp.self.singleton_class.prepend(LonaItemBeerFix)
     lona_tp_done[:dm] = true
+  elsif !lona_tp_done[:kgl_drm] && n == "LonaRPGRUS_KGL_Patch"
+    tp.self.define_singleton_method(:authorized?) { true }
+    lona_tp_done[:kgl_drm] = true
   elsif !lona_tp_done[:kgl] && n == "KGL" && defined?(KGLNative) && tp.self.respond_to?(:bgra_to_color)
     tp.self.singleton_class.prepend(LonaKGLNativePrepend)
     lona_tp_done[:kgl] = true
   end
-  tp.disable if lona_tp_done.size >= 4
+  tp.disable if lona_tp_done.size >= 5
 end
 LONA_MAIN_TP.enable
 
@@ -685,6 +688,7 @@ class Font
 
   def self.lona_with_fallback(val)
     arr = val.is_a?(Array) ? val.dup : [val]
+    arr.map! { |f| f.to_s.downcase.include?("puzzle") ? "Noto Sans CJK TC Black" : f }
     is_kor = ((defined?($lang) && $lang.to_s.upcase == "KOR") rescue false)
     if is_kor || arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
       arr.unshift("Source Han Sans", "Source Han Sans Bold")

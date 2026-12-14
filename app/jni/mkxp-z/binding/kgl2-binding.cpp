@@ -259,12 +259,29 @@ RB_METHOD(kglCompressAlpha) {
 
     PixelBuf &buf = ensureBuf(b, true);
     uint8_t *d = buf.data.data();
+    bool hasRgb = false;
     for (size_t i = 0; i < buf.data.size(); i += 4) {
-        uint32_t a = d[i + 3];
-        d[i + 0] = static_cast<uint8_t>((d[i + 0] * a) / 255);
-        d[i + 1] = static_cast<uint8_t>((d[i + 1] * a) / 255);
-        d[i + 2] = static_cast<uint8_t>((d[i + 2] * a) / 255);
-        d[i + 3] = 255;
+        if (d[i + 0] | d[i + 1] | d[i + 2]) {
+            hasRgb = true;
+            break;
+        }
+    }
+    if (!hasRgb) {
+        for (size_t i = 0; i < buf.data.size(); i += 4) {
+            uint8_t a = d[i + 3];
+            d[i + 0] = a;
+            d[i + 1] = a;
+            d[i + 2] = a;
+            d[i + 3] = 255;
+        }
+    } else {
+        for (size_t i = 0; i < buf.data.size(); i += 4) {
+            uint32_t a = d[i + 3];
+            d[i + 0] = static_cast<uint8_t>((d[i + 0] * a) / 255);
+            d[i + 1] = static_cast<uint8_t>((d[i + 1] * a) / 255);
+            d[i + 2] = static_cast<uint8_t>((d[i + 2] * a) / 255);
+            d[i + 3] = 255;
+        }
     }
     return INT2FIX(1);
 }
