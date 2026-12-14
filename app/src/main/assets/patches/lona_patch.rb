@@ -697,7 +697,7 @@ class Font
     arr.map! { |f| f.to_s.downcase.include?("puzzle") ? "Noto Sans CJK TC Black" : f }
     is_kor = ((defined?($lang) && $lang.to_s.upcase == "KOR") rescue false)
     if is_kor || arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
-      arr.unshift("Source Han Sans", "Source Han Sans Bold")
+      arr.unshift("Noto Sans CJK KR", "Noto Sans CJK JP", "Source Han Sans", "Source Han Sans Bold")
     end
     arr << "Source Han Sans" unless arr.include?("Source Han Sans")
     arr << "Source Han Sans Bold" unless arr.include?("Source Han Sans Bold")

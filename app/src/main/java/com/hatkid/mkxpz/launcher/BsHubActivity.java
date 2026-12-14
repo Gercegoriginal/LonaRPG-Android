@@ -1422,6 +1422,218 @@ public class BsHubActivity extends Activity {
         ref[0] = createLonaDialog(tr("О порте LonaRPG", "About LonaRPG Port"), body, footer);
     }
 
+    private void showImportAutoPatchDialog(final Uri uri) {
+        final android.app.Dialog[] ref = new android.app.Dialog[1];
+        android.widget.LinearLayout body = new android.widget.LinearLayout(this);
+        body.setOrientation(android.widget.LinearLayout.VERTICAL);
+
+        TextView msg = new TextView(this);
+        msg.setText(tr(
+                "Автопатчер v2.0.0 автоматически очистит игру от ПК-мусора, DLL и следов LonaRPGRUS, добавит корейский шрифт и фиксы заметок.\n\nСжать графику (PNG) для уменьшения веса?",
+                "AutoPatcher v2.0.0 will automatically remove PC junk, DLLs and LonaRPGRUS traces, add Korean font fallback and fix notes.\n\nCompress graphics (PNG) to reduce size?"));
+        msg.setTextColor(0xFFEADCC5);
+        msg.setTextSize(14f);
+        body.addView(msg);
+
+        android.widget.LinearLayout footer = new android.widget.LinearLayout(this);
+        footer.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        footer.setGravity(android.view.Gravity.END);
+
+        TextView btnYes = makePillButton(tr("Да, сжать", "Yes, compress"), 0xDD6B1E28, 0xFFE5B869);
+        btnYes.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            startGameZipImport(uri, true);
+        });
+        footer.addView(btnYes, pillLp(8));
+
+        TextView btnNo = makePillButton(tr("Без сжатия", "No compression"), 0xCC241B20, 0x77A88864);
+        btnNo.setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+            startGameZipImport(uri, false);
+        });
+        footer.addView(btnNo);
+
+        ref[0] = createLonaDialog(tr("Автопатчер LonaRPG", "LonaRPG AutoPatcher"), body, footer);
+    }
+
+    private void startGameZipImport(final Uri uri, final boolean compressPng) {
+        mBusy = true;
+        refreshDynamicLabels();
+        mStatusText.setVisibility(View.VISIBLE);
+        mProgressBar.setVisibility(View.VISIBLE);
+        mProgressBar.setIndeterminate(true);
+        mStatusText.setText(tr("Импорт архива игры...", "Importing game archive..."));
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                boolean hadGame = isGameReady();
+                if (hadGame) cleanGameFilesKeepUserData(gameDir());
+                unzipStream(in, gameDir(), hadGame);
+                try { copyAssetDir("game_patches", gameDir()); } catch (Exception ignored) {}
+                autoPatchGameDir(gameDir(), compressPng);
+                saveExtractedVersionCode(getAppVersionCode());
+                runOnUiThread(() -> {
+                    mBusy = false;
+                    mStatusText.setVisibility(View.GONE);
+                    mProgressBar.setVisibility(View.GONE);
+                    refreshDynamicLabels();
+                    Toast.makeText(this, tr("Игра импортирована и пропатчена!", "Game imported and patched!"), Toast.LENGTH_SHORT).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    mBusy = false;
+                    mProgressBar.setVisibility(View.GONE);
+                    mStatusText.setText(tr("Ошибка импорта: ", "Import error: ") + e.getMessage());
+                    refreshDynamicLabels();
+                });
+            }
+        }).start();
+    }
+
+    private void autoPatchGameDir(File dir, boolean compressPng) {
+        runOnUiThread(() -> mStatusText.setText(tr("Автопатчер: чистка мусора и DRM...", "AutoPatcher: cleaning junk & DRM...")));
+
+        // 1. ПК-мусор, ненужные DLL и DRM
+        String[] junkPaths = {
+                "_CommonRedist", "Game.exe", "Console.bat", "_Linux Readme",
+                "_ResetRMsetting.reg", "Gamescope readme.txt",
+                "msacm32.dll", "msvcp140.dll", "msvcr120.dll",
+                "logs.txt", "patches.json", "settings.json", "manifest.json",
+                "System/Cache.rvdata2", "System/RGSS301.dll", "System/F1AltEnterF12.dll",
+                "System/LonaMouseWheel.dll", "System/MouseWheeOLD.dll",
+                "ModScripts/_Mods/RusLocFix", "Graphics/System/bak"
+        };
+        for (String rel : junkPaths) deleteRec(new File(dir, rel));
+
+        // Удаляем LinuxStart*.sh и error_log*.txt в корне
+        File[] rootFiles = dir.listFiles();
+        if (rootFiles != null) {
+            for (File f : rootFiles) {
+                String n = f.getName().toLowerCase(java.util.Locale.US);
+                if (n.startsWith("linuxstart") || n.startsWith("error_log")) deleteRec(f);
+            }
+        }
+
+        // 2. Чистим Game.ini от LonaRPGRUS Edition
+        File ini = new File(dir, "Game.ini");
+        if (ini.isFile()) {
+            try {
+                byte[] raw = new byte[(int) ini.length()];
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(ini)) { fis.read(raw); }
+                String txt = new String(raw, StandardCharsets.UTF_8);
+                String fixed = txt.replaceAll("(?i)LonaRPGRUS\s*Edition", "LonaRPG");
+                if (!fixed.equals(txt)) {
+                    try (FileOutputStream fos = new FileOutputStream(ini)) {
+                        fos.write(fixed.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // 3. Удаляем кривые пиксельные шрифты и добавляем системный корейский/CJK шрифт при отсутствии
+        File fontsDir = new File(dir, "Fonts");
+        if (!fontsDir.exists()) fontsDir.mkdirs();
+        boolean hasKorFont = false;
+        File[] fList = fontsDir.listFiles();
+        if (fList != null) {
+            for (File f : fList) {
+                String n = f.getName().toLowerCase(java.util.Locale.US);
+                if (n.contains("puzzle-tale") || n.contains("pixel-7")) {
+                    f.delete();
+                } else if (n.contains("kr") || n.contains("sourcehan") || n.contains("cjk-regular")) {
+                    hasKorFont = true;
+                }
+            }
+        }
+        if (!hasKorFont) {
+            String[] sysFonts = {
+                    "/system/fonts/NotoSansCJK-Regular.ttc",
+                    "/system/fonts/NotoSansKR-Regular.otf",
+                    "/system/fonts/DroidSansFallback.ttf"
+            };
+            for (String sf : sysFonts) {
+                File src = new File(sf);
+                if (src.isFile() && src.canRead()) {
+                    File dst = new File(fontsDir, "NotoSansKR-Fallback" + sf.substring(sf.lastIndexOf('.')));
+                    try (java.io.FileInputStream fis = new java.io.FileInputStream(src);
+                         FileOutputStream fos = new FileOutputStream(dst)) {
+                        byte[] b = new byte[65536];
+                        int r;
+                        while ((r = fis.read(b)) != -1) fos.write(b, 0, r);
+                        break;
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        // 4. Нормализуем CRLF и BOM в Text/RUS/mail/*.txt (фикс +:TextLog1/... в 0.9.5)
+        File mailDir = new File(dir, "Text/RUS/mail");
+        if (mailDir.isDirectory()) {
+            File[] mFiles = mailDir.listFiles();
+            if (mFiles != null) {
+                for (File mf : mFiles) {
+                    if (!mf.isFile() || !mf.getName().toLowerCase(java.util.Locale.US).endsWith(".txt")) continue;
+                    try {
+                        byte[] raw = new byte[(int) mf.length()];
+                        try (java.io.FileInputStream fis = new java.io.FileInputStream(mf)) { fis.read(raw); }
+                        String s = new String(raw, StandardCharsets.UTF_8);
+                        if (s.startsWith("\uFEFF")) s = s.substring(1);
+                        String norm = s.replace("\r\n", "\n").replace("\r", "\n");
+                        if (!norm.equals(s)) {
+                            try (FileOutputStream fos = new FileOutputStream(mf)) {
+                                fos.write(norm.getBytes(StandardCharsets.UTF_8));
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        // 5. Опциональное многопоточное сжатие крупных PNG
+        if (compressPng) {
+            runOnUiThread(() -> mStatusText.setText(tr("Автопатчер: сжатие графики...", "AutoPatcher: compressing graphics...")));
+            List<File> pngs = new ArrayList<>();
+            collectPngs(new File(dir, "Graphics"), pngs);
+            int cores = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors()));
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
+            for (final File pf : pngs) {
+                pool.submit(() -> {
+                    try {
+                        android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(pf.getAbsolutePath());
+                        if (bmp == null) return;
+                        File tmp = new File(pf.getAbsolutePath() + ".opt");
+                        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos);
+                        }
+                        bmp.recycle();
+                        if (tmp.isFile() && tmp.length() > 0 && tmp.length() < pf.length()) {
+                            pf.delete();
+                            tmp.renameTo(pf);
+                        } else {
+                            tmp.delete();
+                        }
+                    } catch (Throwable ignored) {}
+                });
+            }
+            pool.shutdown();
+            try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
+        }
+    }
+
+    private void collectPngs(File dir, List<File> out) {
+        if (dir == null || !dir.isDirectory()) return;
+        String low = dir.getName().toLowerCase(java.util.Locale.US);
+        if (low.equals("system") || low.equals("lights") || low.equals("pictures")) return;
+        File[] list = dir.listFiles();
+        if (list == null) return;
+        for (File f : list) {
+            if (f.isDirectory()) {
+                collectPngs(f, out);
+            } else if (f.getName().toLowerCase(java.util.Locale.US).endsWith(".png") && f.length() > 32768) {
+                out.add(f);
+            }
+        }
+    }
+
     private void pickCustomGameZip() {
         if (mBusy) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -1596,26 +1808,12 @@ public class BsHubActivity extends Activity {
         Uri uri = data.getData();
 
         if (req == REQ_IMPORT_GAME_ZIP && uri != null) {
-            mBusy = true;
-            refreshDynamicLabels();
-            mStatusText.setVisibility(View.VISIBLE);
-            mProgressBar.setVisibility(View.VISIBLE);
-            mProgressBar.setIndeterminate(true);
-            mStatusText.setText(tr("Импорт архива игры...", "Importing game archive..."));
+            showImportAutoPatchDialog(uri);
+            return;
+        }
+        if (false) {
             new Thread(() -> {
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    boolean hadGame = isGameReady();
-                    if (hadGame) cleanGameFilesKeepUserData(gameDir());
-                    unzipStream(in, gameDir(), hadGame);
-                    saveExtractedVersionCode(getAppVersionCode());
-                    runOnUiThread(() -> {
-                        mBusy = false;
-                        mStatusText.setVisibility(View.GONE);
-                        mProgressBar.setVisibility(View.GONE);
-                        refreshDynamicLabels();
-                        Toast.makeText(this, tr("Игра импортирована!", "Game imported!"), Toast.LENGTH_SHORT).show();
-                    });
-                } catch (Exception e) {
+                try {
                     runOnUiThread(() -> {
                         mBusy = false;
                         mStatusText.setText(tr("Ошибка импорта: ", "Import error: ") + e.getMessage());
