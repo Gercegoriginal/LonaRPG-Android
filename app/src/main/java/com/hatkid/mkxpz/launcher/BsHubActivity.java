@@ -73,6 +73,7 @@ public class BsHubActivity extends Activity {
     private TextView mModsBtn;
     private TextView mLangBtn;
     private TextView mStatusText;
+    private TextView mSubtitle;
     private ProgressBar mProgressBar;
     private boolean mBusy = false;
 
@@ -349,16 +350,16 @@ public class BsHubActivity extends Activity {
         logoLp.bottomMargin = dp(4);
         sidebar.addView(logo, logoLp);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("ANDROID NATIVE PORT • B.0.10.8.05");
-        subtitle.setTextColor(0xFFD4A359);
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        subtitle.setTypeface(Typeface.DEFAULT_BOLD);
-        subtitle.setGravity(Gravity.CENTER);
+        mSubtitle = new TextView(this);
+        mSubtitle.setText("ANDROID NATIVE PORT • " + readShortGameVersion());
+        mSubtitle.setTextColor(0xFFD4A359);
+        mSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        mSubtitle.setTypeface(Typeface.DEFAULT_BOLD);
+        mSubtitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.bottomMargin = dp(14);
-        sidebar.addView(subtitle, subLp);
+        sidebar.addView(mSubtitle, subLp);
 
         mPlayBtn = makeMenuButton(tr("ИГРАТЬ", "PLAY"), true);
         mPlayBtn.setOnClickListener(v -> onPlayClicked());
@@ -541,6 +542,9 @@ public class BsHubActivity extends Activity {
 
     private void refreshDynamicLabels() {
         if (mPlayBtn == null) return;
+        if (mSubtitle != null) {
+            mSubtitle.setText("ANDROID NATIVE PORT • " + readShortGameVersion());
+        }
         if (mBusy) {
             mPlayBtn.setText(tr("ПОДГОТОВКА...", "PREPARING..."));
         } else if (isGameReady()) {
@@ -1427,6 +1431,18 @@ public class BsHubActivity extends Activity {
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
         startActivityForResult(intent, REQ_IMPORT_GAME_ZIP);
+    }
+
+    private String readShortGameVersion() {
+        String full = readInstalledGameVersion();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?i)(?:B\\.|v)?0\\.\\d+\\.\\d+(?:\\.\\d+)*")
+                .matcher(full);
+        if (m.find()) {
+            String v = m.group();
+            return Character.isDigit(v.charAt(0)) ? ("v" + v) : v;
+        }
+        return full.toUpperCase(java.util.Locale.US);
     }
 
     private String readInstalledGameVersion() {

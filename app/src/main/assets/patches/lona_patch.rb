@@ -925,7 +925,8 @@ module LonaScreenPrepend
 
   def android_res_index
     if @android_res_idx.nil?
-      saved = (defined?($LonaINI) && $LonaINI) ? $LonaINI["Screen"]["AndroidResIdx"].to_i : 2
+      raw_idx = (defined?($LonaINI) && $LonaINI && $LonaINI["Screen"]) ? $LonaINI["Screen"]["AndroidResIdx"] : nil
+      saved = (raw_idx.nil? || raw_idx.to_s.strip.empty?) ? 2 : raw_idx.to_i
       @android_res_idx = saved.clamp(0, ANDROID_RES_LIST.length - 1)
     end
     @android_res_idx
