@@ -162,7 +162,7 @@ public final class BsPrefs
     }
 
     public static boolean isSmoothScaling(Context ctx) {
-        return read(ctx).optBoolean("smooth_scaling", true);
+        return read(ctx).optBoolean("smooth_scaling", false);
     }
 
     public static void setSmoothScaling(Context ctx, boolean v) {
