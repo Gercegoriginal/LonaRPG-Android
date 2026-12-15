@@ -206,7 +206,7 @@ jobs:
           curl -fsSL https://github.com/ImageOptim/libimagequant/archive/refs/tags/2.18.0.tar.gz | tar -xz
           curl -fsSL https://raw.githubusercontent.com/lvandeve/lodepng/master/lodepng.h -o lodepng.h
           curl -fsSL https://raw.githubusercontent.com/lvandeve/lodepng/master/lodepng.cpp -o lodepng.c
-          "$CC" -O3 -fPIE -pie -std=c99 -I. -Ilibimagequant-2.18.0 "$SRC/pngquant_cli.c" lodepng.c libimagequant-2.18.0/{libimagequant,blur,kmeans,mediancut,mempool,nearest,pam}.c -lm -o "$OUT/libpngquant.so"
+          "$CC" -O3 -fPIE -pie -std=c99 -I. -Ilibimagequant-2.18.0 "$SRC/pngquant_cli.c" lodepng.c libimagequant-2.18.0/{libimagequant,blur,kmeans,mediancut,mempool,nearest,pam,remap}.c -lm -o "$OUT/libpngquant.so"
           if [ -f "$LIB/libvorbisenc.a" ] && [ -f "$LIB/libvorbisfile.a" ]; then
             "$CC" -O3 -fPIE -pie -I"$INC" "$SRC/oggreenc.c" "$LIB/libvorbisfile.a" "$LIB/libvorbisenc.a" "$LIB/libvorbis.a" "$LIB/libogg.a" -lm -o "$OUT/liboggreenc.so"
           fi
