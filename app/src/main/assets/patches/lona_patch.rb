@@ -1242,11 +1242,11 @@ module LonaSafeHooks
   @mod_patched = false
   @mm_patched = false
   @opt_patched = false
-  @save_patched && @qr_patched = false
+  @save_patched = false
   @qr_patched = false
 
   def self.all_done?
-    @mod_patched && @mm_patched && @opt_patched && @save_patched
+    @mod_patched && @mm_patched && @opt_patched && @save_patched && @qr_patched
   end
 
   def self.safe_class?(obj)

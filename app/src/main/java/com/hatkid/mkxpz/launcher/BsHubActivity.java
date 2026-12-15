@@ -1665,7 +1665,7 @@ public class BsHubActivity extends Activity {
     private void collectPngs(File dir, List<File> out) {
         if (dir == null || !dir.isDirectory()) return;
         String low = dir.getName().toLowerCase(java.util.Locale.US);
-        if (low.equals("system") || low.equals("lights") || low.equals("pictures")) return;
+        if (low.equals("system") || low.equals("lights")) return;
         File[] list = dir.listFiles();
         if (list == null) return;
         for (File f : list) {
