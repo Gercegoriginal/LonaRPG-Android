@@ -220,6 +220,9 @@ public class Gamepad
 
     public boolean processDPadEvent(MotionEvent evt)
     {
+        // LONA_SDL_GAMEPAD_PASSTHROUGH: отдаём крестовину физического геймпада в SDLControllerManager
+        if (true) return false;
+
         InputDevice device = evt.getDevice();
 
         if (device == null)

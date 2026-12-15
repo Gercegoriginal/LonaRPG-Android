@@ -191,7 +191,7 @@ module LonaXInput
 
     buttons = 0
     BUTTON_MAP.each do |sym, mask|
-      buttons |= mask if (Input::Controller.pressex?(sym) rescue false)
+      buttons |= mask if (Input::Controller.press?(sym) rescue false)
     end
 
     axes = (Input::Controller.raw_axes rescue nil) || [0, 0, 0, 0, 0, 0]
@@ -696,7 +696,7 @@ class Font
     arr = val.is_a?(Array) ? val.dup : [val]
     arr.map! { |f| f.to_s.downcase.include?("puzzle") ? "Noto Sans CJK TC Black" : f }
     is_kor = ((defined?($lang) && $lang.to_s.upcase == "KOR") rescue false)
-    if is_kor || arr.any? { |f| f.to_s.include?("Source Han") || f.to_s.include?("源ノ角") }
+    if is_kor
       arr.unshift("NanumGothic", "Noto Sans CJK KR", "Source Han Sans", "Source Han Sans Bold")
     end
     arr << "Source Han Sans" unless arr.include?("Source Han Sans")
