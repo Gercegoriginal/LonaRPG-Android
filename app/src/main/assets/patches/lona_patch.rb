@@ -744,39 +744,49 @@ module LonaFpsMeter
 
   def self.tick
 
-    if !@qr_patched && defined?(Scene_MapTitle) && Scene_MapTitle.method_defined?(:handlerSupportMe)
+    if !@qr_patched && defined?(Scene_MapTitle) && Scene_MapTitle.method_defined?(:start)
       @qr_patched = true
-      unless Scene_MapTitle.method_defined?(:lona_orig_handlerSupportMe)
+      unless Scene_MapTitle.method_defined?(:lona_orig_title_start_qr)
         Scene_MapTitle.class_eval do
-          alias_method :lona_orig_handlerSupportMe, :handlerSupportMe
-          define_method(:handlerSupportMe) do |*args|
-            qr = "Graphics/System/CryptoWallet.png"
-            src = File.join(File.dirname(__FILE__), "CryptoWallet.png")
-            if !File.file?(qr) && File.file?(src) && Dir.exist?("Graphics/System")
-              File.binwrite(qr, File.binread(src)) rescue nil
-            end
-            use = File.file?(qr) ? qr : (File.file?(src) ? src : nil)
-            if use
-              begin
-                SndLib.openChest rescue nil
-                vp = Viewport.new(0, 0, Graphics.width, Graphics.height); vp.z = 99999
-                bg = Sprite.new(vp); bg.bitmap = Bitmap.new(Graphics.width, Graphics.height)
-                bg.bitmap.fill_rect(0, 0, Graphics.width, Graphics.height, Color.new(0, 0, 0, 215))
-                sp = Sprite.new(vp); sp.bitmap = Bitmap.new(use)
-                sc = [Graphics.width.to_f / sp.bitmap.width, Graphics.height.to_f / sp.bitmap.height, 1.0].min
-                sp.zoom_x = sc; sp.zoom_y = sc
-                sp.x = ((Graphics.width - sp.bitmap.width * sc) / 2).to_i
-                sp.y = ((Graphics.height - sp.bitmap.height * sc) / 2).to_i
-                loop do
-                  Graphics.update; Input.update
-                  break if Input.trigger?(:C) || Input.trigger?(:B) || Input.trigger?(:CANCEL)
+          alias_method :lona_orig_title_start_qr, :start
+          define_method(:start) do |*args|
+            lona_orig_title_start_qr(*args)
+            begin
+              native_qr = (File.read("Data/Scripts/Editables/120_Scene_MapTitle.rb").include?("CryptoWallet") rescue false)
+              unless native_qr
+                qr = "Graphics/System/CryptoWallet.png"
+                src = File.join(File.dirname(__FILE__), "CryptoWallet.png")
+                if !File.file?(qr) && File.file?(src) && Dir.exist?("Graphics/System")
+                  File.binwrite(qr, File.binread(src)) rescue nil
                 end
-                sp.bitmap.dispose; sp.dispose; bg.bitmap.dispose; bg.dispose; vp.dispose
-                return
-              rescue Exception; nil
+                use = File.file?(qr) ? qr : (File.file?(src) ? src : nil)
+                if use
+                  @lona_qr_sp = Sprite.new
+                  @lona_qr_sp.bitmap = Bitmap.new(use)
+                  @lona_qr_sp.z = 500
+                  @lona_qr_sp.x = Graphics.width - @lona_qr_sp.bitmap.width - 6
+                  @lona_qr_sp.y = Graphics.height - @lona_qr_sp.bitmap.height - 6
+                end
               end
+            rescue Exception
+              nil
             end
-            lona_orig_handlerSupportMe(*args)
+          end
+
+          if method_defined?(:terminate) && !method_defined?(:lona_orig_title_term_qr)
+            alias_method :lona_orig_title_term_qr, :terminate
+            define_method(:terminate) do |*args|
+              begin
+                if @lona_qr_sp
+                  @lona_qr_sp.bitmap.dispose if @lona_qr_sp.bitmap && !@lona_qr_sp.bitmap.disposed?
+                  @lona_qr_sp.dispose unless @lona_qr_sp.disposed?
+                  @lona_qr_sp = nil
+                end
+              rescue Exception
+                nil
+              end
+              lona_orig_title_term_qr(*args)
+            end
           end
         end
       end
