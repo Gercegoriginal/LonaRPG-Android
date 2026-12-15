@@ -1811,17 +1811,7 @@ public class BsHubActivity extends Activity {
             showImportAutoPatchDialog(uri);
             return;
         }
-        if (false) {
-            new Thread(() -> {
-                try {
-                    runOnUiThread(() -> {
-                        mBusy = false;
-                        mStatusText.setText(tr("Ошибка импорта: ", "Import error: ") + e.getMessage());
-                        refreshDynamicLabels();
-                    });
-                }
-            }).start();
-        } else if (req == REQ_IMPORT_MOD && uri != null) {
+ else if (req == REQ_IMPORT_MOD && uri != null) {
             Toast.makeText(this, tr("Установка мода...", "Installing mod..."), Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
