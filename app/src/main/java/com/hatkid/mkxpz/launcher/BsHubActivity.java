@@ -1546,7 +1546,7 @@ public class BsHubActivity extends Activity {
         }
         if (!hasKorFont) {
             String[] sysFonts = {
-                    "/system/fonts/NotoSansCJK-Regular.ttc",
+                    "",
                     "/system/fonts/NotoSansKR-Regular.otf",
                     "/system/fonts/DroidSansFallback.ttf"
             };
