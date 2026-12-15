@@ -743,6 +743,45 @@ module LonaFpsMeter
   end
 
   def self.tick
+
+    if !@qr_patched && defined?(Scene_MapTitle) && Scene_MapTitle.method_defined?(:handlerSupportMe)
+      @qr_patched = true
+      unless Scene_MapTitle.method_defined?(:lona_orig_handlerSupportMe)
+        Scene_MapTitle.class_eval do
+          alias_method :lona_orig_handlerSupportMe, :handlerSupportMe
+          define_method(:handlerSupportMe) do |*args|
+            qr = "Graphics/System/CryptoWallet.png"
+            src = File.join(File.dirname(__FILE__), "CryptoWallet.png")
+            if !File.file?(qr) && File.file?(src) && Dir.exist?("Graphics/System")
+              File.binwrite(qr, File.binread(src)) rescue nil
+            end
+            use = File.file?(qr) ? qr : (File.file?(src) ? src : nil)
+            if use
+              begin
+                SndLib.openChest rescue nil
+                vp = Viewport.new(0, 0, Graphics.width, Graphics.height); vp.z = 99999
+                bg = Sprite.new(vp); bg.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+                bg.bitmap.fill_rect(0, 0, Graphics.width, Graphics.height, Color.new(0, 0, 0, 215))
+                sp = Sprite.new(vp); sp.bitmap = Bitmap.new(use)
+                sc = [Graphics.width.to_f / sp.bitmap.width, Graphics.height.to_f / sp.bitmap.height, 1.0].min
+                sp.zoom_x = sc; sp.zoom_y = sc
+                sp.x = ((Graphics.width - sp.bitmap.width * sc) / 2).to_i
+                sp.y = ((Graphics.height - sp.bitmap.height * sc) / 2).to_i
+                loop do
+                  Graphics.update; Input.update
+                  break if Input.trigger?(:C) || Input.trigger?(:B) || Input.trigger?(:CANCEL)
+                end
+                sp.bitmap.dispose; sp.dispose; bg.bitmap.dispose; bg.dispose; vp.dispose
+                return
+              rescue Exception; nil
+              end
+            end
+            lona_orig_handlerSupportMe(*args)
+          end
+        end
+      end
+    end
+
     try_patch_screen unless @screen_patched
     @frames += 1
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -1203,7 +1242,8 @@ module LonaSafeHooks
   @mod_patched = false
   @mm_patched = false
   @opt_patched = false
-  @save_patched = false
+  @save_patched && @qr_patched = false
+  @qr_patched = false
 
   def self.all_done?
     @mod_patched && @mm_patched && @opt_patched && @save_patched

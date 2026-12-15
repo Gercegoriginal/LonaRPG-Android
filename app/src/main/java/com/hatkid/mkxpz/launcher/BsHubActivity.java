@@ -1588,34 +1588,77 @@ public class BsHubActivity extends Activity {
             }
         }
 
-        // 5. Опциональное многопоточное сжатие крупных PNG
+        // 5. Опциональное многопоточное нативное сжатие PNG и OGG
         if (compressPng) {
-            runOnUiThread(() -> mStatusText.setText(tr("Автопатчер: сжатие графики...", "AutoPatcher: compressing graphics...")));
-            List<File> pngs = new ArrayList<>();
-            collectPngs(new File(dir, "Graphics"), pngs);
+            String natDir = getApplicationInfo().nativeLibraryDir;
+            final File pngBin = new File(natDir, "libpngquant.so");
+            final File oggBin = new File(natDir, "liboggreenc.so");
             int cores = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors()));
-            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
-            for (final File pf : pngs) {
-                pool.submit(() -> {
-                    try {
-                        android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(pf.getAbsolutePath());
-                        if (bmp == null) return;
-                        File tmp = new File(pf.getAbsolutePath() + ".opt");
-                        try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos);
+
+            if (!pngBin.exists() || !pngBin.canExecute()) {
+                final String msg = "libpngquant.so: exists=" + pngBin.exists() + " exec=" + pngBin.canExecute();
+                runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+            } else {
+                List<File> pngs = new ArrayList<>();
+                collectPngs(new File(dir, "Graphics"), pngs);
+                final int totalP = pngs.size();
+                final java.util.concurrent.atomic.AtomicInteger doneP = new java.util.concurrent.atomic.AtomicInteger(0);
+                runOnUiThread(() -> mStatusText.setText(tr("Сжатие графики: 0/", "Compressing PNG: 0/") + totalP));
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
+                for (final File pf : pngs) {
+                    pool.submit(() -> {
+                        File tmp = new File(pf.getAbsolutePath() + ".opt.png");
+                        try {
+                            Process p = new ProcessBuilder(pngBin.getAbsolutePath(), pf.getAbsolutePath(), tmp.getAbsolutePath()).start();
+                            if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < pf.length()) {
+                                pf.delete(); tmp.renameTo(pf);
+                            } else { tmp.delete(); }
+                        } catch (Throwable ignored) { tmp.delete(); }
+                        int cur = doneP.incrementAndGet();
+                        if (cur % 50 == 0 || cur == totalP) {
+                            runOnUiThread(() -> mStatusText.setText(tr("Сжатие графики: ", "Compressing PNG: ") + cur + "/" + totalP));
                         }
-                        bmp.recycle();
-                        if (tmp.isFile() && tmp.length() > 0 && tmp.length() < pf.length()) {
-                            pf.delete();
-                            tmp.renameTo(pf);
-                        } else {
-                            tmp.delete();
-                        }
-                    } catch (Throwable ignored) {}
-                });
+                    });
+                }
+                pool.shutdown();
+                try { pool.awaitTermination(15, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
             }
-            pool.shutdown();
-            try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
+
+            if (oggBin.exists() && oggBin.canExecute()) {
+                List<File> oggs = new ArrayList<>();
+                collectLargeOggs(new File(dir, "Audio"), oggs);
+                final int totalO = oggs.size();
+                final java.util.concurrent.atomic.AtomicInteger doneO = new java.util.concurrent.atomic.AtomicInteger(0);
+                runOnUiThread(() -> mStatusText.setText(tr("Сжатие аудио: 0/", "Compressing OGG: 0/") + totalO));
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
+                for (final File of : oggs) {
+                    pool.submit(() -> {
+                        File tmp = new File(of.getAbsolutePath() + ".opt.ogg");
+                        try {
+                            Process p = new ProcessBuilder(oggBin.getAbsolutePath(), of.getAbsolutePath(), tmp.getAbsolutePath()).start();
+                            if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < of.length()) {
+                                of.delete(); tmp.renameTo(of);
+                            } else { tmp.delete(); }
+                        } catch (Throwable ignored) { tmp.delete(); }
+                        int cur = doneO.incrementAndGet();
+                        if (cur % 5 == 0 || cur == totalO) {
+                            runOnUiThread(() -> mStatusText.setText(tr("Сжатие аудио: ", "Compressing OGG: ") + cur + "/" + totalO));
+                        }
+                    });
+                }
+                pool.shutdown();
+                try { pool.awaitTermination(15, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
+            }
+        }
+    }
+
+    private void collectLargeOggs(File dir, List<File> out) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] list = dir.listFiles();
+        if (list == null) return;
+        for (File f : list) {
+            if (f.isDirectory()) collectLargeOggs(f, out);
+            else if (f.getName().toLowerCase(java.util.Locale.US).endsWith(".ogg") && f.length() > 512000) out.add(f);
         }
     }
 
@@ -1628,7 +1671,7 @@ public class BsHubActivity extends Activity {
         for (File f : list) {
             if (f.isDirectory()) {
                 collectPngs(f, out);
-            } else if (f.getName().toLowerCase(java.util.Locale.US).endsWith(".png") && f.length() > 32768) {
+            } else if (f.getName().toLowerCase(java.util.Locale.US).endsWith(".png") && f.length() > 4096) {
                 out.add(f);
             }
         }

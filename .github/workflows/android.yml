@@ -194,6 +194,24 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Build native compressors (libpngquant.so & liboggreenc.so)
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          OUT="$PWD/app/src/main/jniLibs/arm64-v8a"
+          SRC="$PWD/app/jni/compressors"
+          INC="$PWD/app/jni/build-arm64-v8a/include"
+          LIB="$PWD/app/jni/build-arm64-v8a/lib"
+          mkdir -p "$OUT" /tmp/lc && cd /tmp/lc
+          curl -fsSL https://github.com/ImageOptim/libimagequant/archive/refs/tags/2.18.0.tar.gz | tar -xz
+          curl -fsSL https://raw.githubusercontent.com/lvandeve/lodepng/master/lodepng.h -o lodepng.h
+          curl -fsSL https://raw.githubusercontent.com/lvandeve/lodepng/master/lodepng.cpp -o lodepng.c
+          "$CC" -O3 -fPIE -pie -std=c99 -I. -Ilibimagequant-2.18.0 "$SRC/pngquant_cli.c" lodepng.c libimagequant-2.18.0/{libimagequant,blur,kmeans,mediancut,mempool,nearest,pam}.c -lm -o "$OUT/libpngquant.so"
+          if [ -f "$LIB/libvorbisenc.a" ] && [ -f "$LIB/libvorbisfile.a" ]; then
+            "$CC" -O3 -fPIE -pie -I"$INC" "$SRC/oggreenc.c" "$LIB/libvorbisfile.a" "$LIB/libvorbisenc.a" "$LIB/libvorbis.a" "$LIB/libogg.a" -lm -o "$OUT/liboggreenc.so"
+          fi
+          ls -lh "$OUT"
+
       - name: Build APKs
         run: |
           chmod +x gradlew
