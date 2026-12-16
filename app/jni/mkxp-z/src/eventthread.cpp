@@ -177,9 +177,34 @@ void EventThread::process(RGSSThreadData &rtData)
 	SDL_GameControllerAddMappingsFromRW(SDL_RWFromConstMem(assets_gamecontrollerdb_txt, assets_gamecontrollerdb_txt_len), 1);
 #endif
 
+	auto tryMapAndroidPad = [](int idx) {
+		if (SDL_IsGameController(idx)) return;
+		SDL_Joystick *tmpJs = SDL_JoystickOpen(idx);
+		if (!tmpJs) return;
+		int nBtn = SDL_JoystickNumButtons(tmpJs);
+		int nAx = SDL_JoystickNumAxes(tmpJs);
+		SDL_JoystickClose(tmpJs);
+		if (nBtn >= 4 || nAx >= 2) {
+			SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(idx);
+			char guidStr[64];
+			char mapBuf[512];
+			SDL_JoystickGetGUIDString(guid, guidStr, sizeof(guidStr));
+			SDL_snprintf(mapBuf, sizeof(mapBuf),
+				"%s,Android Gamepad,a:b0,b:b1,x:b2,y:b3,back:b4,guide:b5,start:b6,"
+				"leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,"
+				"dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,"
+				"leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,",
+				guidStr);
+			SDL_GameControllerAddMapping(mapBuf);
+		}
+	};
 	SDL_JoystickUpdate();
-	if (SDL_NumJoysticks() > 0 && SDL_IsGameController(0)) {
-		ctrl = SDL_GameControllerOpen(0);
+	for (int j = 0; j < SDL_NumJoysticks(); ++j) {
+		tryMapAndroidPad(j);
+		if (SDL_IsGameController(j)) {
+			ctrl = SDL_GameControllerOpen(j);
+			if (ctrl) break;
+		}
 	}
 
 	char buffer[128];
@@ -416,17 +441,57 @@ void EventThread::process(RGSSThreadData &rtData)
 				controllerState.axes[event.caxis.axis] = event.caxis.value;
 				break;
 
+			case SDL_JOYDEVICEADDED:
+				if (!SDL_IsGameController(event.jdevice.which)) {
+					SDL_Joystick *tmpJs = SDL_JoystickOpen(event.jdevice.which);
+					if (tmpJs) {
+						int nBtn = SDL_JoystickNumButtons(tmpJs);
+						int nAx = SDL_JoystickNumAxes(tmpJs);
+						SDL_JoystickClose(tmpJs);
+						if (nBtn >= 4 || nAx >= 2) {
+							SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(event.jdevice.which);
+							char guidStr[64];
+							char mapBuf[512];
+							SDL_JoystickGetGUIDString(guid, guidStr, sizeof(guidStr));
+							SDL_snprintf(mapBuf, sizeof(mapBuf),
+								"%s,Android Gamepad,a:b0,b:b1,x:b2,y:b3,back:b4,guide:b5,start:b6,"
+								"leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,"
+								"dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,"
+								"leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,",
+								guidStr);
+							SDL_GameControllerAddMapping(mapBuf);
+						}
+					}
+				}
+				break;
+
 			case SDL_CONTROLLERDEVICEADDED:
-				if (event.cdevice.which > 0)
+				if (ctrl && SDL_GameControllerGetAttached(ctrl))
 					break;
-
-				ctrl = SDL_GameControllerOpen(0);
-
+				if (ctrl) {
+					SDL_GameControllerClose(ctrl);
+					ctrl = 0;
+				}
+				ctrl = SDL_GameControllerOpen(event.cdevice.which);
 				break;
 
 			case SDL_CONTROLLERDEVICEREMOVED:
-				resetInputStates();
-				ctrl = 0;
+				if (ctrl) {
+					SDL_Joystick *js = SDL_GameControllerGetJoystick(ctrl);
+					if (!js || SDL_JoystickInstanceID(js) == event.cdevice.which) {
+						SDL_GameControllerClose(ctrl);
+						ctrl = 0;
+						resetInputStates();
+					}
+				}
+				if (!ctrl) {
+					for (int j = 0; j < SDL_NumJoysticks(); ++j) {
+						if (SDL_IsGameController(j)) {
+							ctrl = SDL_GameControllerOpen(j);
+							if (ctrl) break;
+						}
+					}
+				}
 				break;
 
 			case SDL_MOUSEBUTTONDOWN:
