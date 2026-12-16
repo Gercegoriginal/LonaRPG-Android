@@ -6,6 +6,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.Before;
@@ -109,5 +113,21 @@ public class GameInstallerTest {
         assertFalse(Files.exists(game.resolve("ModScripts/_Mods/Y")));
         assertTrue(Files.exists(game.resolve("ModScripts/_Mods_Disabled/y/new.rb")));
         assertEquals("disabled", Files.readString(game.resolve("ModScripts/_Mods_Disabled/y/main.rb")));
+    }
+
+    @Test public void compressionTimeoutCannotPublishUnfinishedFiles() throws Exception {
+        byte[] bytes = zip("Data/Scripts.rvdata2");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        CountDownLatch blocked = new CountDownLatch(1);
+        try {
+            pool.submit(() -> { blocked.await(); return null; });
+            assertThrows(IOException.class, () -> installer.install(new ByteArrayInputStream(bytes), n -> {},
+                    dir -> GameInstaller.finishCompression(pool, 1, TimeUnit.MILLISECONDS)));
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+            unchanged();
+        } finally {
+            blocked.countDown();
+            pool.shutdownNow();
+        }
     }
 }

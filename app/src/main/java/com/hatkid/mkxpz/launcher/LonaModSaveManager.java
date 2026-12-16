@@ -454,8 +454,67 @@ public final class LonaModSaveManager {
         public final List<String> deps = new ArrayList<>();
     }
 
+    static File userData(File gameDir) {
+        return resolveCaseInsensitive(gameDir, "UserData");
+    }
+
     private static File modIni(File gameDir) {
-        return resolveCaseInsensitive(resolveCaseInsensitive(gameDir, "UserData"), "GameMods.ini");
+        return resolveCaseInsensitive(userData(gameDir), "GameMods.ini");
+    }
+
+    private static File gameSettings(File gameDir) {
+        return resolveCaseInsensitive(userData(gameDir), "GameLona.ini");
+    }
+
+    static List<String> readSettings(File gameDir) throws IOException {
+        return readIni(gameSettings(gameDir));
+    }
+
+    // Prefer [LonaRPG], keeping support for older files with a standalone Language key.
+    private static int languageLine(List<String> lines) {
+        boolean inGame = false, haveGameSection = false;
+        int fallback = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).trim();
+            if (line.startsWith("[") && line.endsWith("]")) {
+                inGame = line.equalsIgnoreCase("[LonaRPG]");
+                haveGameSection |= inGame;
+            } else if (hasKey(line, "Language")) {
+                if (inGame) return i;
+                if (fallback < 0) fallback = i;
+            }
+        }
+        return haveGameSection ? -1 : fallback;
+    }
+
+    static String readLanguage(File gameDir) {
+        try {
+            List<String> lines = readSettings(gameDir);
+            int i = languageLine(lines);
+            if (i >= 0) {
+                String line = lines.get(i);
+                String lang = line.substring(line.indexOf('=') + 1).trim();
+                if (!lang.isEmpty()) return lang.toUpperCase(Locale.ROOT);
+            }
+        } catch (IOException ignored) {}
+        return "RUS";
+    }
+
+    static void writeLanguage(File gameDir, String language) throws IOException {
+        File ini = gameSettings(gameDir);
+        List<String> lines = readIni(ini);
+        int i = languageLine(lines);
+        String entry = "Language = " + language;
+        if (i >= 0) {
+            lines.set(i, entry);
+        } else {
+            int header = 0;
+            while (header < lines.size() && !lines.get(header).trim().equalsIgnoreCase("[LonaRPG]"))
+                header++;
+            if (header == lines.size()) lines.add("[LonaRPG]");
+            lines.add(header + 1, entry);
+        }
+        writeIni(ini, lines);
     }
 
     private static List<String> readIni(File ini) throws IOException {
@@ -481,7 +540,7 @@ public final class LonaModSaveManager {
     private static void writeIni(File ini, List<String> lines) throws IOException {
         File dir = ini.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
-        File tmp = File.createTempFile(".gamemods-", ".tmp", dir);
+        File tmp = File.createTempFile(".settings-", ".tmp", dir);
         try {
             try (FileOutputStream stream = new FileOutputStream(tmp)) {
                 for (String line : lines) stream.write((line + "\n").getBytes("UTF-8"));
@@ -687,7 +746,7 @@ public final class LonaModSaveManager {
 
     public static SaveImportResult importSaves(Context ctx, List<Uri> uris, File gameDir) {
         SaveImportResult res = new SaveImportResult();
-        File userDataDir = resolveCaseInsensitive(gameDir, "UserData");
+        File userDataDir = userData(gameDir);
         if (!userDataDir.exists()) userDataDir.mkdirs();
 
         for (Uri uri : uris) {

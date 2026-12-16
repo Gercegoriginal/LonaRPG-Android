@@ -136,4 +136,35 @@ public class LonaModSaveManagerTest {
         assertFalse(LonaModSaveManager.saveLoadOrders(game, List.of(new File("example"))));
         assertTrue(dir.isDirectory());
     }
+
+    @Test public void mixedCaseUserDataAndLanguageSettingsAreReused() throws Exception {
+        File data = temp.newFolder("game", "userdata");
+        File game = data.getParentFile();
+        File ini = new File(data, "gamelona.INI");
+        Files.writeString(ini.toPath(), "\uFEFF[LonaRPG]\nLanguageFont = keep\nlanguage=eng\n[ACH]\na=1\n");
+        assertEquals(data, LonaModSaveManager.userData(game));
+        assertEquals("ENG", LonaModSaveManager.readLanguage(game));
+        LonaModSaveManager.writeLanguage(game, "KOR");
+        assertEquals("[LonaRPG]\nLanguageFont = keep\nLanguage = KOR\n[ACH]\na=1\n",
+                Files.readString(ini.toPath()));
+        assertEquals(1, game.list().length);
+        assertEquals(1, data.list().length);
+    }
+
+    @Test public void addingLanguagePreservesOtherSections() throws Exception {
+        File data = temp.newFolder("game", "UserData");
+        File ini = new File(data, "GameLona.ini");
+        Files.writeString(ini.toPath(), "[Other]\nLanguage = CHT\n[LonaRPG]\nMusic = 80\n");
+        LonaModSaveManager.writeLanguage(data.getParentFile(), "ENG");
+        assertEquals("[Other]\nLanguage = CHT\n[LonaRPG]\nLanguage = ENG\nMusic = 80\n",
+                Files.readString(ini.toPath()));
+        assertEquals("ENG", LonaModSaveManager.readLanguage(data.getParentFile()));
+    }
+
+    @Test public void newSettingsRoundTrip() throws Exception {
+        File game = temp.newFolder("game");
+        LonaModSaveManager.writeLanguage(game, "KOR");
+        assertEquals("KOR", LonaModSaveManager.readLanguage(game));
+        assertEquals(List.of("[LonaRPG]", "Language = KOR"), LonaModSaveManager.readSettings(game));
+    }
 }

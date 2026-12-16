@@ -30,12 +30,10 @@ import com.hatkid.mkxpz.MainActivity;
 import com.hatkid.mkxpz.R;
 import com.hatkid.mkxpz.ui.BsPrefs;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -591,54 +589,13 @@ public class BsHubActivity extends Activity {
         }
     }
 
-    private File lonaIniFile() {
-        return new File(gameDir(), "UserData/GameLona.ini");
-    }
-
     private String readGameLanguage() {
-        File ini = lonaIniFile();
-        if (!ini.isFile()) return "RUS";
-        try (BufferedReader br = new BufferedReader(
-                new InputStreamReader(new FileInputStream(ini), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                String t = line.trim();
-                if (t.startsWith("Language")) {
-                    int eq = t.indexOf('=');
-                    if (eq > 0) return t.substring(eq + 1).trim();
-                }
-            }
-        } catch (Exception ignored) {}
-        return "RUS";
+        return LonaModSaveManager.readLanguage(gameDir());
     }
 
     private void writeGameLanguage(String lang) {
-        File ini = lonaIniFile();
         try {
-            File parent = ini.getParentFile();
-            if (parent != null && !parent.exists()) parent.mkdirs();
-            StringBuilder sb = new StringBuilder();
-            boolean replaced = false;
-            if (ini.isFile()) {
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(new FileInputStream(ini), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        if (line.trim().startsWith("Language")) {
-                            sb.append("Language = ").append(lang).append("\n");
-                            replaced = true;
-                        } else {
-                            sb.append(line).append("\n");
-                        }
-                    }
-                }
-            }
-            if (!replaced) {
-                sb.insert(0, "[LonaRPG]\nLanguage = " + lang + "\n");
-            }
-            try (FileOutputStream fos = new FileOutputStream(ini)) {
-                fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
-            }
+            LonaModSaveManager.writeLanguage(gameDir(), lang);
             refreshDynamicLabels();
             Toast.makeText(this, tr("Язык игры: ", "Game language: ") + lang, Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
@@ -744,7 +701,8 @@ public class BsHubActivity extends Activity {
     }
 
     private File modsDir() {
-        return new File(gameDir(), "ModScripts/_Mods");
+        File scripts = LonaModSaveManager.resolveCaseInsensitive(gameDir(), "ModScripts");
+        return LonaModSaveManager.resolveCaseInsensitive(scripts, "_Mods");
     }
 
     private List<File> listInstalledMods() {
@@ -1239,13 +1197,9 @@ public class BsHubActivity extends Activity {
 
     private java.util.Map<String, Integer> readAchProgress() {
         java.util.Map<String, Integer> map = new java.util.HashMap<>();
-        File ini = new File(new File(gameDir(), "UserData"), "GameLona.ini");
-        if (!ini.isFile()) return map;
         boolean inAch = false;
-        try (java.io.BufferedReader br = new java.io.BufferedReader(
-                new java.io.InputStreamReader(new java.io.FileInputStream(ini), "UTF-8"))) {
-            String line;
-            while ((line = br.readLine()) != null) {
+        try {
+            for (String line : LonaModSaveManager.readSettings(gameDir())) {
                 String tr = line.trim();
                 if (tr.startsWith("[") && tr.endsWith("]")) {
                     inAch = tr.equalsIgnoreCase("[ACH]");
@@ -1506,7 +1460,26 @@ public class BsHubActivity extends Activity {
         }).start();
     }
 
-    private void autoPatchGameDir(File dir, boolean compressPng) {
+    private static void compressAsset(File binary, File original) {
+        File tmp = null;
+        Process process = null;
+        try {
+            tmp = File.createTempFile(".compress-", ".tmp", original.getParentFile());
+            process = new ProcessBuilder(binary.getAbsolutePath(), original.getAbsolutePath(),
+                    tmp.getAbsolutePath()).start();
+            if (process.waitFor() == 0 && tmp.length() > 0 && tmp.length() < original.length())
+                tmp.renameTo(original);
+        } catch (InterruptedException interrupted) {
+            if (process != null) process.destroy();
+            Thread.currentThread().interrupt();
+        } catch (java.io.IOException ignored) {
+            // Optional compression failed. Keep the original file.
+        } finally {
+            if (tmp != null) tmp.delete();
+        }
+    }
+
+    private void autoPatchGameDir(File dir, boolean compressPng) throws java.io.IOException {
         runOnUiThread(() -> mStatusText.setText(tr("Автопатчер: чистка мусора и DRM...", "AutoPatcher: cleaning junk & DRM...")));
 
         // 1. ПК-мусор, ненужные DLL и DRM
@@ -1624,21 +1597,14 @@ public class BsHubActivity extends Activity {
                 java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
                 for (final File pf : pngs) {
                     pool.submit(() -> {
-                        File tmp = new File(pf.getAbsolutePath() + ".opt.png");
-                        try {
-                            Process p = new ProcessBuilder(pngBin.getAbsolutePath(), pf.getAbsolutePath(), tmp.getAbsolutePath()).start();
-                            if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < pf.length()) {
-                                if (!tmp.renameTo(pf)) tmp.delete();
-                            } else { tmp.delete(); }
-                        } catch (Throwable ignored) { tmp.delete(); }
+                        compressAsset(pngBin, pf);
                         int cur = doneP.incrementAndGet();
                         if (cur % 50 == 0 || cur == totalP) {
                             runOnUiThread(() -> mStatusText.setText(tr("Сжатие графики: ", "Compressing PNG: ") + cur + "/" + totalP));
                         }
                     });
                 }
-                pool.shutdown();
-                try { pool.awaitTermination(15, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
+                GameInstaller.finishCompression(pool, 15, java.util.concurrent.TimeUnit.MINUTES);
             }
 
             if (oggBin.exists() && oggBin.canExecute()) {
@@ -1650,21 +1616,14 @@ public class BsHubActivity extends Activity {
                 java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cores);
                 for (final File of : oggs) {
                     pool.submit(() -> {
-                        File tmp = new File(of.getAbsolutePath() + ".opt.ogg");
-                        try {
-                            Process p = new ProcessBuilder(oggBin.getAbsolutePath(), of.getAbsolutePath(), tmp.getAbsolutePath()).start();
-                            if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < of.length()) {
-                                if (!tmp.renameTo(of)) tmp.delete();
-                            } else { tmp.delete(); }
-                        } catch (Throwable ignored) { tmp.delete(); }
+                        compressAsset(oggBin, of);
                         int cur = doneO.incrementAndGet();
                         if (cur % 5 == 0 || cur == totalO) {
                             runOnUiThread(() -> mStatusText.setText(tr("Сжатие аудио: ", "Compressing OGG: ") + cur + "/" + totalO));
                         }
                     });
                 }
-                pool.shutdown();
-                try { pool.awaitTermination(15, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) {}
+                GameInstaller.finishCompression(pool, 15, java.util.concurrent.TimeUnit.MINUTES);
             }
         }
     }
@@ -1833,7 +1792,7 @@ public class BsHubActivity extends Activity {
                 int saved = 0, previews = 0;
                 try (OutputStream os = getContentResolver().openOutputStream(uri);
                      ZipOutputStream zos = new ZipOutputStream(os)) {
-                    File ud = new File(gameDir(), "UserData");
+                    File ud = LonaModSaveManager.userData(gameDir());
                     File[] files = ud.listFiles();
                     byte[] buf = new byte[16384];
                     if (files != null) {

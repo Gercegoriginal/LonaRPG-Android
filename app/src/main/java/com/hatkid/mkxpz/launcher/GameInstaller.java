@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Enumeration;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -75,6 +77,19 @@ final class GameInstaller {
                 LocalEntry.deleteRecursive(staged);
                 work.delete(); // never recursively remove an unrecovered backup
             }
+        }
+    }
+
+    static void finishCompression(ExecutorService pool, long timeout, TimeUnit unit) throws IOException {
+        pool.shutdown();
+        try {
+            if (pool.awaitTermination(timeout, unit)) return;
+            pool.shutdownNow();
+            throw new IOException("Compression timed out. Retry without compression.");
+        } catch (InterruptedException e) {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+            throw new IOException("Compression interrupted", e);
         }
     }
 
