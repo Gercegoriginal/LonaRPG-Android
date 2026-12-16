@@ -763,7 +763,7 @@ public class BsHubActivity extends Activity {
     }
 
     private File disabledModsDir() {
-        return new File(gameDir(), "ModScripts/_Mods_Disabled");
+        return LonaModSaveManager.resolveCaseInsensitive(modsDir().getParentFile(), "_Mods_Disabled");
     }
 
     private List<File> listDisabledMods() {
@@ -808,12 +808,7 @@ public class BsHubActivity extends Activity {
         }
         final List<File> enabledMods = listInstalledMods();
         final List<File> disabledMods = listDisabledMods();
-        java.util.Map<String, Integer> orders = LonaModSaveManager.readLoadOrders(gameDir());
-        java.util.Collections.sort(enabledMods, (a, b) -> {
-            int oa = orders.containsKey(a.getName()) ? orders.get(a.getName()) : 9999;
-            int ob = orders.containsKey(b.getName()) ? orders.get(b.getName()) : 9999;
-            return oa != ob ? Integer.compare(oa, ob) : a.getName().compareToIgnoreCase(b.getName());
-        });
+        LonaModSaveManager.sortMods(gameDir(), enabledMods);
 
         java.util.Set<String> presentIds = new java.util.HashSet<>();
         for (File md : enabledMods) {
@@ -959,10 +954,24 @@ public class BsHubActivity extends Activity {
         toggle.setOnClickListener(v -> {
             File dstParent = isEnabled ? disabledModsDir() : modsDir();
             if (!dstParent.exists()) dstParent.mkdirs();
-            File dst = new File(dstParent, target.getName());
-            if (dst.exists()) deleteRecursive(dst);
-            boolean ok = target.renameTo(dst);
-            if (ok) LonaModSaveManager.setModEnabledInIni(gameDir(), target.getName(), !isEnabled);
+            File dst = LonaModSaveManager.resolveCaseInsensitive(dstParent, target.getName());
+            if (dst.exists()) {
+                Toast.makeText(this, tr("Уже есть другая копия мода. Обе сохранены.",
+                        "Another copy exists. Both copies were kept."), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!target.renameTo(dst)) {
+                Toast.makeText(this, tr("Не удалось переместить мод", "Could not move mod"), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!LonaModSaveManager.setModEnabledInIni(gameDir(), target.getName(), !isEnabled)) {
+                boolean restored = dst.renameTo(target);
+                Toast.makeText(this, restored
+                        ? tr("Не удалось сохранить GameMods.ini. Изменение отменено.",
+                             "Cannot save GameMods.ini. Change reverted.")
+                        : tr("Мод перемещён, но GameMods.ini не обновлён.",
+                             "Mod moved, but GameMods.ini could not be updated."), Toast.LENGTH_LONG).show();
+            }
             if (dialogRef[0] != null) dialogRef[0].dismiss();
             refreshDynamicLabels();
             showModsDialog();
@@ -977,7 +986,9 @@ public class BsHubActivity extends Activity {
             up.setOnClickListener(v -> {
                 if (index <= 0) return;
                 java.util.Collections.swap(enabledMods, index, index - 1);
-                LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods);
+                if (!LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods))
+                    Toast.makeText(this, tr("Не удалось сохранить порядок модов",
+                            "Cannot save mod order"), Toast.LENGTH_LONG).show();
                 if (dialogRef[0] != null) dialogRef[0].dismiss();
                 showModsDialog();
             });
@@ -990,7 +1001,9 @@ public class BsHubActivity extends Activity {
             down.setOnClickListener(v -> {
                 if (index >= enabledMods.size() - 1) return;
                 java.util.Collections.swap(enabledMods, index, index + 1);
-                LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods);
+                if (!LonaModSaveManager.saveLoadOrders(gameDir(), enabledMods))
+                    Toast.makeText(this, tr("Не удалось сохранить порядок модов",
+                            "Cannot save mod order"), Toast.LENGTH_LONG).show();
                 if (dialogRef[0] != null) dialogRef[0].dismiss();
                 showModsDialog();
             });

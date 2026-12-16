@@ -290,7 +290,7 @@ public final class GameAnalyzer
                         if (inGame && !done) { sb.append("Scripts=").append(scriptsWin).append("\r\n"); done = true; }
                         inGame = t.equalsIgnoreCase("[Game]");
                         sawGame |= inGame;
-                    } else if (inGame && t.toLowerCase(Locale.ROOT).startsWith("scripts=")) {
+                    } else if (inGame && t.indexOf('=') > 0 && t.substring(0, t.indexOf('=')).trim().equalsIgnoreCase("Scripts")) {
                         if (!done) sb.append("Scripts=").append(scriptsWin).append("\r\n");
                         done = true;
                         continue;

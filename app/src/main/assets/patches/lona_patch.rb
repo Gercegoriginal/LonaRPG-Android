@@ -195,10 +195,11 @@ module LonaXInput
     end
 
     axes = (Input::Controller.raw_axes rescue nil) || [0, 0, 0, 0, 0, 0]
-    lx = axes[0].to_i.clamp(-32768, 32767)
-    ly = (-axes[1].to_i).clamp(-32768, 32767)
-    rx = axes[2].to_i.clamp(-32768, 32767)
-    ry = (-axes[3].to_i).clamp(-32768, 32767)
+    # mkxp-z raw_axes returns SDL samples divided by 32767.0.
+    lx = ( axes[0].to_f * 32767).round.clamp(-32768, 32767)
+    ly = (-axes[1].to_f * 32767).round.clamp(-32768, 32767)
+    rx = ( axes[2].to_f * 32767).round.clamp(-32768, 32767)
+    ry = (-axes[3].to_f * 32767).round.clamp(-32768, 32767)
     buttons |= 0x0001 if ly > 16384
     buttons |= 0x0002 if ly < -16384
     buttons |= 0x0004 if lx < -16384
@@ -208,8 +209,8 @@ module LonaXInput
       lt = (trigs[0].to_f.abs * 255).to_i.clamp(0, 255)
       rt = (trigs[1].to_f.abs * 255).to_i.clamp(0, 255)
     else
-      lt = ((axes[4].to_i * 255) / 32767).clamp(0, 255)
-      rt = ((axes[5].to_i * 255) / 32767).clamp(0, 255)
+      lt = (axes[4].to_f * 255).round.clamp(0, 255)
+      rt = (axes[5].to_f * 255).round.clamp(0, 255)
     end
 
     pkt = (Graphics.frame_count rescue 1) & 0xFFFFFFFF
@@ -225,6 +226,11 @@ module LonaXInput
 end
 
 class Win32API
+  # The launcher can preload the generic INI reader before the Lona bridge.
+  if method_defined?(:call) && respond_to?(:ini_value) && !method_defined?(:lona_ini_call)
+    alias lona_ini_call call
+  end
+
   def initialize(dll, func, import = "", export = "L", calltype = :stdcall)
     @dll = dll.to_s
     @func = func.to_s
@@ -267,8 +273,9 @@ class Win32API
       1
     when "GetCommandLine"
       ""
-    when "XInputGetState"
-      1167
+    when "GetPrivateProfileString", "GetPrivateProfileStringA", "GetPrivateProfileStringW",
+         "WritePrivateProfileString", "WritePrivateProfileStringA"
+      respond_to?(:lona_ini_call) ? lona_ini_call(*args) : 0
     when "GetKeyboardLayout"
       0x0409
     when "get_mouse_wheel"
@@ -324,7 +331,16 @@ module LonaFastJson
   def self.unescape(tok)
     s = tok.byteslice(1, tok.bytesize - 2)
     return s unless s.include?("\\")
-    s.gsub(/\\(?:u([0-9a-fA-F]{4})|(["\\\/bfnrt]))/) { $1 ? [$1.to_i(16)].pack("U") : ESC_MAP[$2] }
+    s.gsub(/\\(?:u([dD][89aAbB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|(["\\\/bfnrt]))/) do
+      if $1
+        [0x10000 + (($1.to_i(16) - 0xd800) << 10) + $2.to_i(16) - 0xdc00].pack("U")
+      elsif $3
+        cp = $3.to_i(16)
+        [(0xd800..0xdfff).cover?(cp) ? 0xfffd : cp].pack("U")
+      else
+        ESC_MAP[$4]
+      end
+    end
   end
 
   def self.parse_val(tokens, i)
@@ -501,6 +517,10 @@ module LonaFS
     end
     if write_mode && !parts.empty?
       last = parts[-1]
+      if ORIG_DIR.call(cur) && !ORIG_EXIST.call(File.join(cur, last))
+        existing = Dir.children(cur).find { |entry| entry.casecmp?(last) }
+        last = existing if existing
+      end
       cur = (cur == "." ? last : (cur == "/" ? "/#{last}" : "#{cur}/#{last}"))
     end
     @cache[key] = cur unless write_mode
@@ -1067,8 +1087,23 @@ end
 module LonaModManagerPrepend
   def lona_sort_load_order!
     return unless @mods && @load_order
-    # Базовая детерминированная сортировка по имени папки (как на Windows)
-    base = @load_order.sort_by { |m| File.basename(m.path.to_s).downcase }
+    # Respect the launcher's positive LoadOrder. Dependencies still take precedence.
+    priorities = {}
+    ini = "UserData/GameMods.ini"
+    if File.file?(ini)
+      section = nil
+      File.readlines(ini, encoding: "bom|utf-8").each do |line|
+        case line.strip
+        when /\A\[(.+)\]\z/ then section = $1.strip.downcase
+        when /\ALoadOrder\s*=\s*(\d+)\z/i
+          priorities[section] = $1.to_i if section && $1.to_i > 0
+        end
+      end
+    end
+    base = @load_order.sort_by do |m|
+      folder = File.basename(m.path.to_s.tr("\\", "/")).downcase
+      [priorities.fetch(folder, Float::INFINITY), folder]
+    end
     ordered = []
     visited = {}
     visiting = {}
@@ -1116,7 +1151,7 @@ end
 # Сортировка Dir.glob / Dir[] по алфавиту (как на Windows), чтобы скрипты внутри модов грузились в нужном порядке
 module LonaDirSortPrepend
   def glob(*args, **kwargs, &block)
-    res = kwargs.empty? ? super(*args) : super(*args, **kwargs)
+    res = super(*args, **kwargs, &nil)
     res.sort_by! { |s| s.to_s.downcase } if res.is_a?(Array)
     if block
       res.each(&block) if res.is_a?(Array)
@@ -1280,12 +1315,11 @@ module LonaSafeHooks
   @mm_patched = false
   @opt_patched = false
   @save_patched = false
-  @qr_patched = false
   @choice_patched = false
   @menu_patched = false
 
   def self.all_done?
-    @mod_patched && @mm_patched && @opt_patched && @save_patched && @qr_patched && @choice_patched && @menu_patched
+    @mod_patched && @mm_patched && @opt_patched && @save_patched && @choice_patched && @menu_patched
   end
 
   def self.safe_class?(obj)

@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.Rule;
@@ -61,5 +63,77 @@ public class LonaModSaveManagerTest {
         assertThrows(IOException.class, () -> LonaModSaveManager.copyFile(missing, save));
         assertEquals("old", Files.readString(save.toPath()));
         assertEquals(1, temp.getRoot().list().length);
+    }
+
+    @Test public void emptyImportCannotReplaceSave() throws Exception {
+        File saves = temp.newFolder("UserData");
+        File slot = new File(saves, "Save01.rvdata2");
+        Files.writeString(slot.toPath(), "old");
+        File empty = temp.newFile();
+        assertThrows(IOException.class, () -> LonaModSaveManager.importSaveFile(empty, saves, slot.getName()));
+        assertEquals("old", Files.readString(slot.toPath()));
+    }
+
+    @Test public void importUpdatesPreviewRegardlessOfCase() throws Exception {
+        File saves = temp.newFolder("UserData");
+        File preview = new File(saves, "Save01.png");
+        Files.writeString(preview.toPath(), "old");
+        File src = temp.newFile();
+        Files.writeString(src.toPath(), "new");
+        LonaModSaveManager.importSaveFile(src, saves, "save01.PNG");
+        assertEquals(1, saves.list().length);
+        assertEquals("new", Files.readString(preview.toPath()));
+    }
+
+    @Test public void disabledModUpdatesInPlace() throws Exception {
+        File mods = temp.newFolder("game", "ModScripts", "_Mods");
+        File disabled = temp.newFolder("game", "ModScripts", "_Mods_Disabled", "Example");
+        Files.writeString(disabled.toPath().resolve("settings"), "mine");
+        LonaModSaveManager.installModFile(archive("example/main.rb", "new"), "mod.zip", mods);
+        assertEquals(0, mods.list().length);
+        assertEquals("new", Files.readString(disabled.toPath().resolve("main.rb")));
+        assertEquals("mine", Files.readString(disabled.toPath().resolve("settings")));
+        assertTrue(Files.readString(temp.getRoot().toPath().resolve("game/UserData/GameMods.ini"))
+                .contains("Banned = 1"));
+    }
+
+    @Test public void conflictingCopiesAreBothLeftAlone() throws Exception {
+        File active = temp.newFolder("game", "ModScripts", "_Mods", "Example");
+        File disabled = temp.newFolder("game", "ModScripts", "_Mods_Disabled", "example");
+        Files.writeString(active.toPath().resolve("main.rb"), "first");
+        Files.writeString(disabled.toPath().resolve("main.rb"), "second");
+        File zip = archive("example/main.rb", "new");
+        assertThrows(IOException.class, () ->
+                LonaModSaveManager.installModFile(zip, "example.zip", active.getParentFile()));
+        assertEquals("first", Files.readString(active.toPath().resolve("main.rb")));
+        assertEquals("second", Files.readString(disabled.toPath().resolve("main.rb")));
+    }
+
+    @Test public void positiveLoadOrdersComeFirstAndIgnoreCase() throws Exception {
+        File dir = temp.newFolder("game", "UserData");
+        Files.writeString(dir.toPath().resolve("GameMods.ini"),
+                "\uFEFF[Zulu]\nLoadOrder = 2\n[alpha]\nLoadOrder = 0\n");
+        File a = new File("alpha"), b = new File("beta"), z = new File("zulu");
+        List<File> mods = new ArrayList<>(List.of(b, a, z));
+        LonaModSaveManager.sortMods(dir.getParentFile(), mods);
+        assertEquals(List.of(z, a, b), mods);
+    }
+
+    @Test public void iniUpdatesPreserveUnrelatedKeysAndAvoidDuplicateSections() throws Exception {
+        File dir = temp.newFolder("game", "UserData");
+        File ini = new File(dir, "GameMods.ini");
+        Files.writeString(ini.toPath(), "\uFEFF[Demo]\nBannedNote = keep\nLoadOrderHint = 9\n");
+        assertTrue(LonaModSaveManager.saveLoadOrders(dir.getParentFile(), List.of(new File("demo"))));
+        assertTrue(LonaModSaveManager.setModEnabledInIni(dir.getParentFile(), "DEMO", false));
+        assertEquals("[Demo]\nBannedNote = keep\nLoadOrderHint = 9\nLoadOrder = 1\nBanned = 1\n",
+                Files.readString(ini.toPath()));
+    }
+
+    @Test public void failedIniChangesAreReported() throws Exception {
+        File dir = temp.newFolder("game", "UserData", "GameMods.ini");
+        File game = dir.getParentFile().getParentFile();
+        assertFalse(LonaModSaveManager.setModEnabledInIni(game, "example", false));
+        assertFalse(LonaModSaveManager.saveLoadOrders(game, List.of(new File("example"))));
+        assertTrue(dir.isDirectory());
     }
 }

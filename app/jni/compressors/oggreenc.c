@@ -17,7 +17,13 @@ int main(int argc, char **argv) {
   if (vorbis_encode_init_vbr(&vi, in_vi->channels, in_vi->rate, 0.2f) != 0) {
     fclose(fout); ov_clear(&vf); return 1;
   }
-  vorbis_comment_init(&vc); vorbis_analysis_init(&vd, &vi); vorbis_block_init(&vd, &vb);
+  vorbis_comment_init(&vc);
+  vorbis_comment *source = ov_comment(&vf, -1);
+  if (source) {
+    for (int i = 0; i < source->comments; i++)
+      vorbis_comment_add(&vc, source->user_comments[i]);
+  }
+  vorbis_analysis_init(&vd, &vi); vorbis_block_init(&vd, &vb);
   ogg_stream_init(&os, 0x4C4F4E41);
   ogg_packet h1, h2, h3;
   vorbis_analysis_headerout(&vd, &vc, &h1, &h2, &h3);

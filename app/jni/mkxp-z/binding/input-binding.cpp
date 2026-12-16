@@ -357,6 +357,7 @@ RB_UNUSED_PARAM;\
 VALUE ret = rb_ary_new(); \
 if (!shState->eThread().getControllerConnected()) {\
 rb_ary_push(ret, rb_float_new(0)); rb_ary_push(ret, rb_float_new(0)); \
+return ret; \
 }\
 rb_ary_push(ret, rb_float_new(shState->input().getControllerAxisValue(SDL_CONTROLLER_AXIS_##ax1) / 32767.0)); \
 rb_ary_push(ret, rb_float_new(shState->input().getControllerAxisValue(SDL_CONTROLLER_AXIS_##ax2) / 32767.0)); \
@@ -434,10 +435,10 @@ RB_METHOD(inputControllerCountEx) {
     
     if (SYMBOL_P(button)) {
         int num = getControllerButtonArg(&button);
-        return rb_bool_new(shState->input().controllerRepeatcount(num));
+        return UINT2NUM(shState->input().controllerRepeatcount(num));
     }
     
-    return rb_bool_new(shState->input().controllerRepeatcount(NUM2INT(button)));
+    return UINT2NUM(shState->input().controllerRepeatcount(NUM2INT(button)));
 }
 
 RB_METHOD(inputControllerRepeatTimeEx) {
@@ -448,10 +449,10 @@ RB_METHOD(inputControllerRepeatTimeEx) {
     
     if (SYMBOL_P(button)) {
         int num = getControllerButtonArg(&button);
-        return rb_bool_new(shState->input().controllerRepeatTimeEx(num));
+        return ULL2NUM(shState->input().controllerRepeatTimeEx(num));
     }
     
-    return rb_bool_new(shState->input().controllerRepeatTimeEx(NUM2INT(button)));
+    return ULL2NUM(shState->input().controllerRepeatTimeEx(NUM2INT(button)));
 }
 
 RB_METHOD(inputControllerRawButtonStates) {

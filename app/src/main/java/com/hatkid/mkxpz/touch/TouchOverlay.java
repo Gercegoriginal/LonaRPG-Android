@@ -137,11 +137,28 @@ public class TouchOverlay extends FrameLayout
     private float dragDx, dragDy;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable longPress;
+    private float mouseStartX, mouseStartY;
+    private final int touchSlop;
+    private boolean russianLabels;
+
+    private void cancelMouseLongPress()
+    {
+        if (longPress != null) handler.removeCallbacks(longPress);
+        longPress = null;
+    }
+
+    public void refreshLabels()
+    {
+        russianLabels = com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(ctx);
+        invalidate();
+    }
 
     public TouchOverlay(Context c, String gameId, boolean oneshot)
     {
         super(c);
         ctx = c;
+        touchSlop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
+        refreshLabels();
         this.gameId = gameId;
         this.oneshot = oneshot;
         setWillNotDraw(false);
@@ -393,7 +410,7 @@ public class TouchOverlay extends FrameLayout
             }
         } else {
             String t = TouchControl.MOUSE.equals(c.type) ? "🖱" : c.label;
-            if (!TouchControl.MOUSE.equals(c.type) && com.hatkid.mkxpz.ui.BsPrefs.isRuButtons(ctx)) {
+            if (!TouchControl.MOUSE.equals(c.type) && russianLabels) {
                 if ("RUN".equals(t)) t = "БЕГ";
                 else if ("SKIP".equals(t)) t = "ПРОП";
                 else if ("OK".equals(t)) t = "ОК";
@@ -414,6 +431,11 @@ public class TouchOverlay extends FrameLayout
 
     private String keySubLabel(int key, String fallback)
     {
+        if (russianLabels) {
+            if (key == KeyEvent.KEYCODE_Z) return "ОК";
+            if (key == KeyEvent.KEYCODE_SHIFT_LEFT) return "БЕГ";
+            if (key == KeyEvent.KEYCODE_CTRL_LEFT) return "ПРОП";
+        }
         switch (key) {
             case KeyEvent.KEYCODE_Z: return "Z";
             case KeyEvent.KEYCODE_X: return "X";
@@ -898,6 +920,7 @@ public class TouchOverlay extends FrameLayout
 
     private void releaseAll()
     {
+        cancelMouseLongPress();
         for (int i = held.size() - 1; i >= 0; i--)
             release(held.keyAt(i));
         for (TouchControl c : layout.controls)
@@ -1204,8 +1227,12 @@ public class TouchOverlay extends FrameLayout
                     mouseRight = false;
                     mouse(MotionEvent.ACTION_MOVE, x, y);
                     mouse(MotionEvent.ACTION_DOWN, x, y);
+                    mouseStartX = x;
+                    mouseStartY = y;
                     final float fx = x, fy = y;
                     longPress = () -> {
+                        if (mousePointer != pid) return;
+                        longPress = null;
                         // long press: turn it into a right click
                         mouse(MotionEvent.ACTION_UP, fx, fy);
                         mouseRight = true;
@@ -1222,8 +1249,8 @@ public class TouchOverlay extends FrameLayout
                     int id = e.getPointerId(i);
                     float x = e.getX(i), y = e.getY(i);
                     if (id == mousePointer) {
-                        if (longPress != null)
-                            handler.removeCallbacks(longPress);
+                        if (longPress != null && Math.hypot(x - mouseStartX, y - mouseStartY) > touchSlop)
+                            cancelMouseLongPress();
                         mouse(MotionEvent.ACTION_MOVE, x, y);
                         continue;
                     }
@@ -1250,8 +1277,7 @@ public class TouchOverlay extends FrameLayout
                     return true;
                 }
                 if (pid == mousePointer) {
-                    if (longPress != null)
-                        handler.removeCallbacks(longPress);
+                    cancelMouseLongPress();
                     mouse(MotionEvent.ACTION_UP, e.getX(idx), e.getY(idx));
                     mousePointer = -1;
                     mouseRight = false;

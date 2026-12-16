@@ -136,15 +136,37 @@ final class GameInstaller {
                 case "game.ini": case "game.rgss3a": case ".lona_asset_ver":
                     break;
                 case "modscripts":
-                    for (File mod : children(src)) {
-                        if (mod.getName().equalsIgnoreCase("_Mods") || mod.getName().equalsIgnoreCase("_Mods_Disabled"))
-                            preserve(mod, new File(dest, mod.getName()), true, buffer);
+                    File scripts = new File(staged, "ModScripts");
+                    for (File folder : children(src)) {
+                        if (folder.getName().equalsIgnoreCase("_Mods"))
+                            preserveMods(folder, scripts, "_Mods", "_Mods_Disabled", buffer);
+                        else if (folder.getName().equalsIgnoreCase("_Mods_Disabled"))
+                            preserveMods(folder, scripts, "_Mods_Disabled", "_Mods", buffer);
                     }
                     break;
                 default:
                     preserve(src, dest, name.equals("userdata") || (name.startsWith("sav")
                             && (name.endsWith(".rvdata2") || name.endsWith(".png"))), buffer);
             }
+        }
+    }
+
+    private static void preserveMods(File oldDir, File newScripts, String current,
+                                     String opposite, byte[] buffer) throws IOException {
+        File newDir = new File(newScripts, current);
+        File oldOpposite = LonaModSaveManager.resolveCaseInsensitive(oldDir.getParentFile(), opposite);
+        File newOpposite = new File(newScripts, opposite);
+        for (File old : children(oldDir)) {
+            File dst = LonaModSaveManager.resolveCaseInsensitive(newDir, old.getName());
+            File other = LonaModSaveManager.resolveCaseInsensitive(newOpposite, old.getName());
+            // Only relocate a bundled copy in the staging area. Never discard either user copy.
+            if (old.isDirectory() && other.isDirectory()
+                    && !LonaModSaveManager.resolveCaseInsensitive(oldOpposite, old.getName()).exists()) {
+                ensureDir(newDir);
+                if (dst.exists() || !other.renameTo(dst))
+                    throw new IOException("Conflicting bundled copies of " + old.getName());
+            }
+            preserve(old, dst, true, buffer);
         }
     }
 

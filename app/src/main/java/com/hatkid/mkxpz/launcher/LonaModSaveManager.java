@@ -22,6 +22,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +114,7 @@ public final class LonaModSaveManager {
         }
     }
 
-    private static File resolveCaseInsensitive(File parent, String name) {
+    static File resolveCaseInsensitive(File parent, String name) {
         File exact = new File(parent, name);
         if (exact.exists()) return exact;
         File[] list = parent.listFiles();
@@ -278,7 +282,7 @@ public final class LonaModSaveManager {
             String thumb = o.optString("thumbnail", "").trim();
             if (!thumb.isEmpty()) m.thumbnail = thumb;
 
-            for (String key : new String[]{"dependencies", "requires", "require", "depend", "before"}) {
+            for (String key : new String[]{"dependencies", "requires", "require", "depend"}) {
                 JSONArray arr = o.optJSONArray(key);
                 if (arr != null) {
                     for (int i = 0; i < arr.length(); i++) {
@@ -364,6 +368,19 @@ public final class LonaModSaveManager {
         }
     }
 
+    private static File installModPayload(File src, File modsDir, String folder) throws IOException {
+        File active = resolveCaseInsensitive(modsDir, folder);
+        File inactive = resolveCaseInsensitive(resolveCaseInsensitive(modsDir.getParentFile(), "_Mods_Disabled"), folder);
+        if (active.exists() && inactive.exists())
+            throw new IOException("Two copies of mod " + folder + " already exist");
+        boolean enabled = !inactive.isDirectory();
+        File target = enabled ? active : inactive;
+        copyDirRecursive(src, target);
+        if (!setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), enabled))
+            throw new IOException("Cannot update GameMods.ini for " + target.getName());
+        return target;
+    }
+
     static ModInstallResult installModFile(File tmpArchive, String fileName, File modsDir) throws Exception {
         File tmpExtract = new File(tmpArchive.getParentFile(), tmpArchive.getName() + ".extracted");
         if (!tmpExtract.mkdir()) throw new IOException("Cannot create extraction folder");
@@ -387,10 +404,7 @@ public final class LonaModSaveManager {
                     folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
                     if (folderName.isEmpty()) folderName = stripExt(fileName);
 
-                    File target = resolveCaseInsensitive(modsDir, folderName);
-                    copyDirRecursive(root, target);
-                    installedDirs.add(target);
-                    setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
+                    installedDirs.add(installModPayload(root, modsDir, folderName));
                     res.installed.add(meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version));
                 }
             } else {
@@ -399,10 +413,7 @@ public final class LonaModSaveManager {
                 folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
                 if (folderName.isEmpty()) folderName = "Mod_" + System.currentTimeMillis();
 
-                File target = resolveCaseInsensitive(modsDir, folderName);
-                copyDirRecursive(payload, target);
-                installedDirs.add(target);
-                setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
+                installedDirs.add(installModPayload(payload, modsDir, folderName));
                 res.installed.add(folderName);
             }
 
@@ -432,51 +443,6 @@ public final class LonaModSaveManager {
     }
 
 
-    public static void setModEnabledInIni(File gameDir, String folderName, boolean enabled) {
-        if (gameDir == null || folderName == null || folderName.trim().isEmpty()) return;
-        File ud = new File(gameDir, "UserData");
-        if (!ud.exists()) ud.mkdirs();
-        File ini = new File(ud, "GameMods.ini");
-        String section = "[" + folderName + "]";
-        List<String> lines = new ArrayList<>();
-        if (ini.isFile()) {
-            try (java.io.BufferedReader br = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
-                String l;
-                while ((l = br.readLine()) != null) lines.add(l);
-            } catch (Exception ignored) {}
-        }
-        List<String> out = new ArrayList<>();
-        boolean inTarget = false;
-        boolean foundSec = false;
-        boolean wroteBanned = false;
-        for (String line : lines) {
-            String tr = line.trim();
-            if (tr.startsWith("[") && tr.endsWith("]")) {
-                if (inTarget && !wroteBanned) out.add("Banned = " + (enabled ? "0" : "1"));
-                inTarget = tr.equals(section);
-                if (inTarget) { foundSec = true; wroteBanned = false; }
-                out.add(line);
-            } else if (inTarget && tr.toLowerCase(Locale.ROOT).startsWith("banned")) {
-                out.add("Banned = " + (enabled ? "0" : "1"));
-                wroteBanned = true;
-            } else {
-                out.add(line);
-            }
-        }
-        if (inTarget && !wroteBanned) out.add("Banned = " + (enabled ? "0" : "1"));
-        if (!foundSec) {
-            if (!out.isEmpty() && !out.get(out.size() - 1).trim().isEmpty()) out.add("");
-            out.add(section);
-            out.add("Banned = " + (enabled ? "0" : "1"));
-            out.add("LoadOrder = 0");
-        }
-        try (FileOutputStream fos = new FileOutputStream(ini)) {
-            for (String l : out) fos.write((l + "\n").getBytes("UTF-8"));
-        } catch (Exception ignored) {}
-    }
-
-
     public static final class CatalogItem {
         public String id = "";
         public String name = "";
@@ -488,84 +454,124 @@ public final class LonaModSaveManager {
         public final List<String> deps = new ArrayList<>();
     }
 
-    public static java.util.Map<String, Integer> readLoadOrders(File gameDir) {
-        java.util.Map<String, Integer> map = new java.util.HashMap<>();
-        File ini = new File(new File(gameDir, "UserData"), "GameMods.ini");
-        if (!ini.isFile()) return map;
-        String curSec = null;
-        try (java.io.BufferedReader br = new java.io.BufferedReader(
-                new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
-            String l;
-            while ((l = br.readLine()) != null) {
-                String tr = l.trim();
-                if (tr.startsWith("[") && tr.endsWith("]")) {
-                    curSec = tr.substring(1, tr.length() - 1).trim();
-                } else if (curSec != null && tr.toLowerCase(Locale.ROOT).startsWith("loadorder")) {
-                    int eq = tr.indexOf('=');
-                    if (eq > 0) {
-                        try { map.put(curSec, Integer.parseInt(tr.substring(eq + 1).trim())); }
-                        catch (Exception ignored) {}
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-        return map;
+    private static File modIni(File gameDir) {
+        return resolveCaseInsensitive(resolveCaseInsensitive(gameDir, "UserData"), "GameMods.ini");
     }
 
-    public static void saveLoadOrders(File gameDir, List<File> orderedMods) {
-        if (gameDir == null || orderedMods == null) return;
-        File ud = new File(gameDir, "UserData");
-        if (!ud.exists()) ud.mkdirs();
-        File ini = new File(ud, "GameMods.ini");
-        java.util.Map<String, Integer> orderMap = new java.util.HashMap<>();
-        for (int i = 0; i < orderedMods.size(); i++) {
-            orderMap.put(orderedMods.get(i).getName(), i + 1);
-        }
+    private static List<String> readIni(File ini) throws IOException {
         List<String> lines = new ArrayList<>();
-        if (ini.isFile()) {
-            try (java.io.BufferedReader br = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
-                String l;
-                while ((l = br.readLine()) != null) lines.add(l);
-            } catch (Exception ignored) {}
+        if (!ini.exists()) return lines;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new FileInputStream(ini), "UTF-8"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (lines.isEmpty() && line.startsWith("\uFEFF")) line = line.substring(1);
+                lines.add(line);
+            }
         }
-        List<String> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        String curSec = null;
-        boolean wroteOrder = false;
-        for (String line : lines) {
-            String tr = line.trim();
-            if (tr.startsWith("[") && tr.endsWith("]")) {
-                if (curSec != null && orderMap.containsKey(curSec) && !wroteOrder) {
-                    out.add("LoadOrder = " + orderMap.get(curSec));
+        return lines;
+    }
+
+    private static boolean hasKey(String line, String key) {
+        int eq = line.indexOf('=');
+        return eq > 0 && key.equalsIgnoreCase(line.substring(0, eq).trim());
+    }
+
+    // Write in the same directory so a failed update leaves the original intact.
+    private static void writeIni(File ini, List<String> lines) throws IOException {
+        File dir = ini.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
+        File tmp = File.createTempFile(".gamemods-", ".tmp", dir);
+        try {
+            try (FileOutputStream stream = new FileOutputStream(tmp)) {
+                for (String line : lines) stream.write((line + "\n").getBytes("UTF-8"));
+            }
+            if (!tmp.renameTo(ini)) throw new IOException("Cannot replace " + ini);
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    private static synchronized boolean updateIni(File game, String key, Map<String, Integer> values) {
+        File ini = modIni(game);
+        try {
+            List<String> out = new ArrayList<>();
+            Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            Integer value = null;
+            boolean written = false;
+            for (String line : readIni(ini)) {
+                String tr = line.trim();
+                if (tr.startsWith("[") && tr.endsWith("]")) {
+                    if (value != null && !written) out.add(key + " = " + value);
+                    String section = tr.substring(1, tr.length() - 1).trim();
+                    seen.add(section);
+                    value = values.get(section);
+                    written = false;
+                } else if (value != null && hasKey(tr, key)) {
+                    if (!written) out.add(key + " = " + value);
+                    written = true;
+                    continue;
                 }
-                curSec = tr.substring(1, tr.length() - 1).trim();
-                seen.add(curSec);
-                wroteOrder = false;
-                out.add(line);
-            } else if (curSec != null && orderMap.containsKey(curSec)
-                    && tr.toLowerCase(Locale.ROOT).startsWith("loadorder")) {
-                out.add("LoadOrder = " + orderMap.get(curSec));
-                wroteOrder = true;
-            } else {
                 out.add(line);
             }
-        }
-        if (curSec != null && orderMap.containsKey(curSec) && !wroteOrder) {
-            out.add("LoadOrder = " + orderMap.get(curSec));
-        }
-        for (File f : orderedMods) {
-            String n = f.getName();
-            if (!seen.contains(n)) {
+            if (value != null && !written) out.add(key + " = " + value);
+            for (String name : values.keySet()) {
+                if (seen.contains(name)) continue;
                 if (!out.isEmpty() && !out.get(out.size() - 1).trim().isEmpty()) out.add("");
-                out.add("[" + n + "]");
-                out.add("Banned = 0");
-                out.add("LoadOrder = " + orderMap.get(n));
+                out.add("[" + name + "]");
+                out.add("Banned = " + (key.equals("Banned") ? values.get(name) : 0));
+                out.add("LoadOrder = " + (key.equals("LoadOrder") ? values.get(name) : 0));
             }
+            writeIni(ini, out);
+            return true;
+        } catch (IOException e) {
+            return false;
         }
-        try (FileOutputStream fos = new FileOutputStream(ini)) {
-            for (String l : out) fos.write((l + "\n").getBytes("UTF-8"));
-        } catch (Exception ignored) {}
+    }
+
+    public static boolean setModEnabledInIni(File game, String folder, boolean enabled) {
+        if (game == null || folder == null || folder.trim().isEmpty()) return false;
+        Map<String, Integer> flags = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        flags.put(folder, enabled ? 0 : 1);
+        return updateIni(game, "Banned", flags);
+    }
+
+    public static Map<String, Integer> readLoadOrders(File gameDir) {
+        Map<String, Integer> orders = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        String section = null;
+        try {
+            for (String line : readIni(modIni(gameDir))) {
+                String tr = line.trim();
+                if (tr.startsWith("[") && tr.endsWith("]")) {
+                    section = tr.substring(1, tr.length() - 1).trim();
+                } else if (section != null && hasKey(tr, "LoadOrder")) {
+                    try {
+                        orders.put(section, Integer.parseInt(tr.substring(tr.indexOf('=') + 1).trim()));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        } catch (IOException ignored) {}
+        return orders;
+    }
+
+    // The Ruby loader applies explicit positive priorities before unordered mods.
+    static void sortMods(File game, List<File> mods) {
+        Map<String, Integer> orders = readLoadOrders(game);
+        Collections.sort(mods, (a, b) -> {
+            Integer left = orders.get(a.getName()), right = orders.get(b.getName());
+            boolean first = left != null && left > 0;
+            boolean second = right != null && right > 0;
+            if (first != second) return first ? -1 : 1;
+            if (first && !left.equals(right)) return Integer.compare(left, right);
+            return a.getName().compareToIgnoreCase(b.getName());
+        });
+    }
+
+    public static boolean saveLoadOrders(File gameDir, List<File> orderedMods) {
+        if (gameDir == null || orderedMods == null) return false;
+        Map<String, Integer> orders = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (int i = 0; i < orderedMods.size(); i++) orders.put(orderedMods.get(i).getName(), i + 1);
+        return updateIni(gameDir, "LoadOrder", orders);
     }
 
     public static List<CatalogItem> fetchCatalog(String urlStr) throws Exception {
@@ -657,6 +663,11 @@ public final class LonaModSaveManager {
         return low.endsWith(".png") && (low.startsWith("save") || low.startsWith("sav"));
     }
 
+    static void importSaveFile(File src, File userDataDir, String name) throws IOException {
+        if (src.length() == 0) throw new IOException("Empty save or preview: " + name);
+        copyFile(src, resolveCaseInsensitive(userDataDir, name));
+    }
+
     private static void collectSavesRecursive(File dir, File userDataDir, SaveImportResult res) throws IOException {
         File[] files = dir.listFiles();
         if (files == null) return;
@@ -665,10 +676,10 @@ public final class LonaModSaveManager {
                 if ("__MACOSX".equals(f.getName())) continue;
                 collectSavesRecursive(f, userDataDir, res);
             } else if (isSaveRvdata2(f)) {
-                copyFile(f, new File(userDataDir, f.getName()));
+                importSaveFile(f, userDataDir, f.getName());
                 res.savesCount++;
             } else if (isSavePreviewPng(f)) {
-                copyFile(f, new File(userDataDir, f.getName()));
+                importSaveFile(f, userDataDir, f.getName());
                 res.previewsCount++;
             }
         }
@@ -676,7 +687,7 @@ public final class LonaModSaveManager {
 
     public static SaveImportResult importSaves(Context ctx, List<Uri> uris, File gameDir) {
         SaveImportResult res = new SaveImportResult();
-        File userDataDir = new File(gameDir, "UserData");
+        File userDataDir = resolveCaseInsensitive(gameDir, "UserData");
         if (!userDataDir.exists()) userDataDir.mkdirs();
 
         for (Uri uri : uris) {
@@ -686,10 +697,10 @@ public final class LonaModSaveManager {
             try {
                 tmp = copyUriToTemp(ctx, uri);
                 if (low.endsWith(".rvdata2")) {
-                    copyFile(tmp, new File(userDataDir, name));
+                    importSaveFile(tmp, userDataDir, name);
                     res.savesCount++;
                 } else if (low.endsWith(".png")) {
-                    copyFile(tmp, new File(userDataDir, name));
+                    importSaveFile(tmp, userDataDir, name);
                     res.previewsCount++;
                 } else if (!detectArchiveType(tmp, name).isEmpty()) {
                     extDir = new File(ctx.getCacheDir(), "lona_sav_ext_" + System.currentTimeMillis());

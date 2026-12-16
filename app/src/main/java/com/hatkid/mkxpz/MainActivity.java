@@ -543,7 +543,7 @@ public class MainActivity extends SDLActivity
             ruBtns ? (en ? "RU" : "РУС") : (en ? "EN" : "ENG"),
             true, () -> {
                 com.hatkid.mkxpz.ui.BsPrefs.setRuButtons(this, !ruBtns);
-                if (mTouch != null) mTouch.invalidate();
+                if (mTouch != null) mTouch.refreshLabels();
                 rebuildDrawer();
             });
         mDrawer.addToggleItem(R.drawable.ic_gamepad,
@@ -596,7 +596,7 @@ public class MainActivity extends SDLActivity
             en ? "EN" : "RU",
             true, () -> {
                 com.hatkid.mkxpz.ui.BsPrefs.setEn(this, !en);
-                if (mTouch != null) mTouch.invalidate();
+                if (mTouch != null) mTouch.refreshLabels();
                 rebuildDrawer();
             });
         boolean direct = com.hatkid.mkxpz.ui.BsPrefs.isDirectLaunch(this);

@@ -103,4 +103,11 @@ public class GameInstallerTest {
         install(zip("Game.ini", "Game.rgss3a"));
         assertTrue(Files.isRegularFile(game.resolve("Game.rgss3a")));
     }
+
+    @Test public void bundledModRespectsPreviouslyDisabledState() throws Exception {
+        install(zip("Data/Scripts.rvdata2", "ModScripts/_Mods/Y/new.rb"));
+        assertFalse(Files.exists(game.resolve("ModScripts/_Mods/Y")));
+        assertTrue(Files.exists(game.resolve("ModScripts/_Mods_Disabled/y/new.rb")));
+        assertEquals("disabled", Files.readString(game.resolve("ModScripts/_Mods_Disabled/y/main.rb")));
+    }
 }
