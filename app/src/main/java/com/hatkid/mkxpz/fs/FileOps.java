@@ -1,5 +1,6 @@
 package com.hatkid.mkxpz.fs;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -82,46 +83,99 @@ public class FileOps
     /** Copies {@code src} (file or folder) into {@code dstDir}. Returns the new entry. */
     public FsEntry copy(FsEntry src, FsEntry dstDir, String name, Conflict conflict) throws IOException
     {
+        return transfer(src, dstDir, name, conflict, false);
+    }
+
+    private FsEntry transfer(FsEntry src, FsEntry dstDir, String name, Conflict conflict, boolean move)
+            throws IOException
+    {
         check();
         if (dstDir.isInside(src) || dstDir.equals(src))
             throw new IOException("Cannot copy a folder into itself: " + src.getName());
 
         FsEntry existing = dstDir.child(name);
-        if (existing != null) {
-            if (src.isDirectory() && existing.isDirectory() && conflict != Conflict.KEEP_BOTH) {
-                // merge folders
-            } else if (conflict == Conflict.SKIP) {
-                skip(src);
-                return existing;
-            } else if (conflict == Conflict.REPLACE) {
-                if (existing.isDirectory() != src.isDirectory() || !src.isDirectory())
-                    existing.delete();
-            } else {
-                name = uniqueName(dstDir, name, src.isDirectory());
+        if (existing != null && src.equals(existing) && conflict != Conflict.KEEP_BOTH) {
+            skip(src);
+            return src;
+        }
+        if (existing == null && move) {
+            FsEntry moved = src.moveTo(dstDir, name);
+            if (moved != null) {
+                skip(moved);
+                report(true);
+                return moved;
             }
         }
+        if (existing != null && conflict == Conflict.KEEP_BOTH) {
+            name = uniqueName(dstDir, name, src.isDirectory());
+            existing = null;
+        }
+        boolean merge = existing != null && src.isDirectory() && existing.isDirectory();
+        if (existing != null && !merge && conflict == Conflict.SKIP) {
+            skip(src);
+            return existing;
+        }
 
+        FsEntry dst;
         if (src.isDirectory()) {
-            FsEntry dir = dstDir.mkdir(name);
+            if (existing != null && !merge && !existing.delete())
+                throw new IOException("Cannot replace " + name);
+            dst = merge ? existing : dstDir.mkdir(name);
+            // Only a merge with SKIP can leave individual items behind. Otherwise
+            // finish the entire copy before removing anything from the source.
+            boolean partialMove = move && merge && conflict == Conflict.SKIP;
             for (FsEntry child : src.list())
-                copy(child, dir, child.getName(), conflict);
-            return dir;
+                transfer(child, dst, child.getName(), conflict, partialMove);
+            if (partialMove && !src.list().isEmpty())
+                return dst;
+        } else {
+            dst = copyFile(src, dstDir, name, existing);
         }
+        if (move) {
+            check();
+            if (!src.delete())
+                throw new IOException("Copied, but could not delete the original: " + src.getName());
+        }
+        return dst;
+    }
 
+    private FsEntry copyFile(FsEntry src, FsEntry dstDir, String name, FsEntry existing)
+            throws IOException
+    {
         current = src.getName();
-        FsEntry dst = dstDir.createFile(name, src.mimeType());
-        try (InputStream in = src.openInput(); OutputStream out = dst.openOutput()) {
-            byte[] buf = new byte[256 * 1024];
-            int r;
-            while ((r = in.read(buf)) > 0) {
-                check();
-                out.write(buf, 0, r);
-                bytesDone += r;
-                report(false);
+        // On local storage rename the completed file over the old one in a single step.
+        boolean stage = dstDir instanceof LocalEntry && existing instanceof LocalEntry && !existing.isDirectory();
+        FsEntry dst = null;
+        try {
+            try (InputStream in = src.openInput()) {
+                if (stage) {
+                    LocalEntry dir = (LocalEntry) dstDir;
+                    dst = new LocalEntry(File.createTempFile(".copy-", ".tmp", dir.file), dir.getRoot());
+                } else {
+                    if (existing != null && !existing.delete())
+                        throw new IOException("Cannot replace " + name);
+                    dst = dstDir.createFile(name, src.mimeType());
+                }
+                try (OutputStream out = dst.openOutput()) {
+                    byte[] buf = new byte[256 * 1024];
+                    int r;
+                    while ((r = in.read(buf)) > 0) {
+                        check();
+                        out.write(buf, 0, r);
+                        bytesDone += r;
+                        report(false);
+                    }
+                    out.flush();
+                }
             }
-            out.flush();
+            check();
+            if (stage) {
+                if (!((LocalEntry) dst).file.renameTo(((LocalEntry) existing).file))
+                    throw new IOException("Cannot replace " + name);
+                dst = existing;
+            }
         } catch (IOException e) {
-            dst.delete();
+            if (dst != null) dst.delete();
             throw e;
         }
         if (dst instanceof LocalEntry && src.lastModified() > 0)
@@ -154,20 +208,7 @@ public class FileOps
         if (parent != null && parent.equals(dstDir))
             return src; // already there
 
-        String name = src.getName();
-        if (dstDir.child(name) == null) {
-            FsEntry moved = src.moveTo(dstDir, name);
-            if (moved != null) {
-                skip(moved);
-                report(true);
-                return moved;
-            }
-        }
-        FsEntry copied = copy(src, dstDir, name, conflict);
-        check();
-        if (!src.delete())
-            throw new IOException("Copied, but could not delete the original: " + src.getName());
-        return copied;
+        return transfer(src, dstDir, src.getName(), conflict, true);
     }
 
     public void delete(FsEntry e) throws IOException

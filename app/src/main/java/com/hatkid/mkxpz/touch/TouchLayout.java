@@ -17,6 +17,7 @@ import java.util.List;
 /** A set of touch controls, saved per game as JSON (files/touch/<game id>.json). */
 public class TouchLayout
 {
+    private static final int VERSION = 2;
     public final List<TouchControl> controls = new ArrayList<>();
     /** Touches outside the controls act as a mouse (left click, long press = right). */
     public boolean mouseMode;
@@ -33,6 +34,7 @@ public class TouchLayout
         {"D (Уворот / Слот 3)", KeyEvent.KEYCODE_D},
         {"L (Страница ←)", KeyEvent.KEYCODE_Q},
         {"R (Страница →)", KeyEvent.KEYCODE_W},
+        {"Папка навыков", -101},
         {"Enter", KeyEvent.KEYCODE_ENTER},
         {"F12 (Сброс)", KeyEvent.KEYCODE_F12},
     };
@@ -57,7 +59,7 @@ public class TouchLayout
                     if (r < 0) break;
                     n += r;
                 }
-                return fromJson(new JSONObject(new String(b, 0, n, "UTF-8")));
+                return fromJson(new JSONObject(new String(b, 0, n, "UTF-8")), oneshot);
             } catch (Exception ignored) {}
         }
         return oneshot ? oneshotDefault() : genericDefault();
@@ -73,7 +75,7 @@ public class TouchLayout
     public JSONObject toJson() throws Exception
     {
         JSONObject o = new JSONObject();
-        o.put("version", 1);
+        o.put("version", VERSION);
         o.put("mouseMode", mouseMode);
         JSONArray a = new JSONArray();
         for (TouchControl t : controls)
@@ -84,6 +86,11 @@ public class TouchLayout
 
     public static TouchLayout fromJson(JSONObject o)
     {
+        return fromJson(o, false);
+    }
+
+    static TouchLayout fromJson(JSONObject o, boolean oneshot)
+    {
         TouchLayout l = new TouchLayout();
         l.mouseMode = o.optBoolean("mouseMode", false);
         JSONArray a = o.optJSONArray("controls");
@@ -93,10 +100,11 @@ public class TouchLayout
                 if (c != null)
                     l.controls.add(TouchControl.fromJson(c));
             }
-        boolean altMigrated = false;
+        // Only old Lona layouts need the extra controls. Respect edits on subsequent saves.
+        if (oneshot || o.optInt("version", 1) >= VERSION || l.controls.isEmpty())
+            return l;
         for (TouchControl c : l.controls) {
             if (c.key == KeyEvent.KEYCODE_ALT_LEFT) {
-                altMigrated = true;
                 if (Math.abs(c.x - 0.24f) < 0.04f && Math.abs(c.y - 0.85f) < 0.04f) {
                     c.x = 0.71f;
                     c.y = 0.70f;
@@ -104,32 +112,21 @@ public class TouchLayout
                 }
             }
         }
-        if (!altMigrated && !l.controls.isEmpty()) {
-            l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_ALT_LEFT, "ALT", 0.71f, 0.70f, 48));
-        }
-        boolean hasCombatKeys = false;
-        for (TouchControl c : l.controls) {
-            if (c.key == KeyEvent.KEYCODE_A || c.key == KeyEvent.KEYCODE_S || c.key == KeyEvent.KEYCODE_D) {
-                hasCombatKeys = true;
-                break;
+        for (TouchControl button : genericDefault().controls) {
+            switch (button.key) {
+                case KeyEvent.KEYCODE_ALT_LEFT:
+                case KeyEvent.KEYCODE_Q:
+                case KeyEvent.KEYCODE_W:
+                case KeyEvent.KEYCODE_A:
+                case KeyEvent.KEYCODE_S:
+                case KeyEvent.KEYCODE_D:
+                case -101:
+                    boolean present = false;
+                    for (TouchControl c : l.controls)
+                        if (c.key == button.key) { present = true; break; }
+                    if (!present) l.controls.add(button);
+                    break;
             }
-        }
-        if (!l.controls.isEmpty()) {
-            boolean hasQ = false, hasW = false, hasA = false, hasS = false, hasD = false, hasFolder = false;
-            for (TouchControl c : l.controls) {
-                if (c.key == KeyEvent.KEYCODE_Q) hasQ = true;
-                else if (c.key == KeyEvent.KEYCODE_W) hasW = true;
-                else if (c.key == KeyEvent.KEYCODE_A) hasA = true;
-                else if (c.key == KeyEvent.KEYCODE_S) hasS = true;
-                else if (c.key == KeyEvent.KEYCODE_D) hasD = true;
-                else if (c.key == -101) hasFolder = true;
-            }
-            if (!hasQ) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_Q, "Q", 0.07f, 0.28f, 44));
-            if (!hasW) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_W, "W", 0.07f, 0.43f, 44));
-            if (!hasFolder) l.controls.add(new TouchControl(TouchControl.BUTTON, -101, "", 0.07f, 0.56f, 44));
-            if (!hasA) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_A, "A", 0.92f, 0.33f, 46));
-            if (!hasS) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_S, "S", 0.82f, 0.43f, 46));
-            if (!hasD) l.controls.add(new TouchControl(TouchControl.BUTTON, KeyEvent.KEYCODE_D, "D", 0.72f, 0.53f, 44));
         }
         return l;
     }

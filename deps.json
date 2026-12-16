@@ -86,11 +86,11 @@
       "note": "NDK r25c: newest NDK that still targets Android 4.4 (API 19). Not auto-updated while minSdk is 19."
     },
     "minSdk": 19,
-    "compileSdk": 37,
-    "targetSdk": 37,
+    "compileSdk": 36,
+    "targetSdk": 36,
     "buildTools": "36.0.0",
-    "agp": "9.5.0",
-    "gradle": "9.9.1",
+    "agp": "8.9.1",
+    "gradle": "8.11.1",
     "jdk": "21"
   },
   "tools": {

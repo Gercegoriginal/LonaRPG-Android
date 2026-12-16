@@ -1344,7 +1344,8 @@ public class TouchOverlay extends FrameLayout
         mouse.setOnCheckedChangeListener((b, on) -> layout.mouseMode = on);
         row1.addView(mouse);
         row1.addView(tb("Сброс", v -> {
-            layout = TouchLayout.genericDefault();
+            layout = oneshot ? TouchLayout.oneshotDefault() : TouchLayout.genericDefault();
+            mouse.setChecked(layout.mouseMode);
             select(null);
         }));
         row1.addView(tb("Отмена", v -> stopEditor(false)));

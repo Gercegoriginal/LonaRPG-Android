@@ -30,7 +30,6 @@ import com.hatkid.mkxpz.MainActivity;
 import com.hatkid.mkxpz.R;
 import com.hatkid.mkxpz.ui.BsPrefs;
 
-import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -43,7 +42,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 public class BsHubActivity extends Activity {
@@ -95,6 +93,11 @@ public class BsHubActivity extends Activity {
         mBgIndex = (sp.getInt("last_bg", 1) + 1) % BG_RES.length;
         sp.edit().putInt("last_bg", mBgIndex).apply();
 
+        if (!new GameInstaller(gameDir()).recover()) {
+            Toast.makeText(this, tr("Не удалось восстановить игру", "Could not restore game"), Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         if (!needsBundledExtract() && isGameReady()
                 && BsPrefs.isDirectLaunch(this)
                 && !getIntent().getBooleanExtra("open_hub", false)) {
@@ -543,6 +546,8 @@ public class BsHubActivity extends Activity {
     private void refreshDynamicLabels() {
         if (mPlayBtn == null) return;
         if (mSubtitle != null) mSubtitle.setText("ANDROID NATIVE PORT • " + readShortGameVersion());
+        mLangBtn.setEnabled(!mBusy);
+        mModsBtn.setEnabled(!mBusy);
         if (mBusy) {
             mPlayBtn.setText(tr("ПОДГОТОВКА...", "PREPARING..."));
         } else if (isGameReady()) {
@@ -711,6 +716,7 @@ public class BsHubActivity extends Activity {
     }
 
     private void showLanguageDialog() {
+        if (mBusy) return;
         if (!isGameReady()) {
             Toast.makeText(this, tr("Сначала распакуйте игру", "Extract the game first"), Toast.LENGTH_SHORT).show();
             return;
@@ -795,6 +801,7 @@ public class BsHubActivity extends Activity {
     }
 
     private void showModsDialog() {
+        if (mBusy) return;
         if (!isGameReady()) {
             Toast.makeText(this, tr("Сначала распакуйте игру", "Extract the game first"), Toast.LENGTH_SHORT).show();
             return;
@@ -1104,6 +1111,7 @@ public class BsHubActivity extends Activity {
     }
 
     private void showSavesDialog() {
+        if (mBusy) return;
         if (!isGameReady()) {
             Toast.makeText(this, tr("Сначала распакуйте игру", "Extract the game first"), Toast.LENGTH_SHORT).show();
             return;
@@ -1465,11 +1473,7 @@ public class BsHubActivity extends Activity {
         mStatusText.setText(tr("Импорт архива игры...", "Importing game archive..."));
         new Thread(() -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
-                boolean hadGame = isGameReady();
-                if (hadGame) cleanGameFilesKeepUserData(gameDir());
-                unzipStream(in, gameDir(), hadGame);
-                try { copyAssetDir("game_patches", gameDir()); } catch (Exception ignored) {}
-                autoPatchGameDir(gameDir(), compressPng);
+                installGame(in, true, compressPng);
                 saveExtractedVersionCode(getAppVersionCode());
                 runOnUiThread(() -> {
                     mBusy = false;
@@ -1575,10 +1579,10 @@ public class BsHubActivity extends Activity {
                     try {
                         byte[] raw = new byte[(int) mf.length()];
                         try (java.io.FileInputStream fis = new java.io.FileInputStream(mf)) { fis.read(raw); }
-                        String s = new String(raw, StandardCharsets.UTF_8);
-                        if (s.startsWith("\uFEFF")) s = s.substring(1);
+                        String original = new String(raw, StandardCharsets.UTF_8);
+                        String s = original.startsWith("\uFEFF") ? original.substring(1) : original;
                         String norm = s.replace("\r\n", "\n").replace("\r", "\n");
-                        if (!norm.equals(s)) {
+                        if (!norm.equals(original)) {
                             try (FileOutputStream fos = new FileOutputStream(mf)) {
                                 fos.write(norm.getBytes(StandardCharsets.UTF_8));
                             }
@@ -1611,7 +1615,7 @@ public class BsHubActivity extends Activity {
                         try {
                             Process p = new ProcessBuilder(pngBin.getAbsolutePath(), pf.getAbsolutePath(), tmp.getAbsolutePath()).start();
                             if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < pf.length()) {
-                                pf.delete(); tmp.renameTo(pf);
+                                if (!tmp.renameTo(pf)) tmp.delete();
                             } else { tmp.delete(); }
                         } catch (Throwable ignored) { tmp.delete(); }
                         int cur = doneP.incrementAndGet();
@@ -1637,7 +1641,7 @@ public class BsHubActivity extends Activity {
                         try {
                             Process p = new ProcessBuilder(oggBin.getAbsolutePath(), of.getAbsolutePath(), tmp.getAbsolutePath()).start();
                             if (p.waitFor() == 0 && tmp.isFile() && tmp.length() > 0 && tmp.length() < of.length()) {
-                                of.delete(); tmp.renameTo(of);
+                                if (!tmp.renameTo(of)) tmp.delete();
                             } else { tmp.delete(); }
                         } catch (Throwable ignored) { tmp.delete(); }
                         int cur = doneO.incrementAndGet();
@@ -1724,21 +1728,14 @@ public class BsHubActivity extends Activity {
         f.delete();
     }
 
-    private void cleanGameFilesKeepUserData(File dir) {
-        if (dir == null || !dir.isDirectory()) return;
-        String[] wipeDirs = {"Data", "Graphics", "Audio", "Text", "Fonts", "System"};
-        for (String d : wipeDirs) deleteRec(new File(dir, d));
-        File ms = new File(dir, "ModScripts");
-        if (ms.isDirectory()) {
-            File[] kids = ms.listFiles();
-            if (kids != null) {
-                for (File c : kids) {
-                    String low = c.getName().toLowerCase(java.util.Locale.US);
-                    if (low.equals("_mods") || low.equals("_mods_disabled")) continue;
-                    deleteRec(c);
-                }
-            }
-        }
+    private void installGame(InputStream raw, boolean patch, boolean compressPng) throws Exception {
+        new GameInstaller(gameDir()).install(raw, count -> runOnUiThread(() -> {
+            mStatusText.setText(tr("Распаковано файлов: ", "Files extracted: ") + count);
+            mProgressBar.setIndeterminate(true);
+        }), dir -> {
+            copyAssetDir("game_patches", dir);
+            if (patch) autoPatchGameDir(dir, compressPng);
+        });
     }
 
     private void extractBundledAsset() {
@@ -1750,9 +1747,7 @@ public class BsHubActivity extends Activity {
         mStatusText.setText(isUpdate ? tr("Обновление файлов LonaRPG...", "Updating LonaRPG files...") : tr("Распаковка LonaRPG...", "Extracting LonaRPG..."));
         new Thread(() -> {
             try (InputStream raw = getAssets().open(ASSET_ZIP)) {
-                if (isUpdate) cleanGameFilesKeepUserData(gameDir());
-                unzipStream(raw, gameDir(), isUpdate);
-                try { copyAssetDir("game_patches", gameDir()); } catch (Exception ignored) {}
+                installGame(raw, false, false);
                 saveExtractedVersionCode(getAppVersionCode());
                 runOnUiThread(() -> {
                     mBusy = false;
@@ -1768,80 +1763,12 @@ public class BsHubActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     mBusy = false;
+                    mProgressBar.setVisibility(View.GONE);
                     mStatusText.setText(tr("Ошибка распаковки: ", "Extraction error: ") + e.getMessage());
                     refreshDynamicLabels();
                 });
             }
         }).start();
-    }
-
-    private void unzipStream(InputStream raw, File destDir) throws Exception {
-        unzipStream(raw, destDir, false);
-    }
-
-    private void unzipStream(InputStream raw, File destDir, boolean preserveUserData) throws Exception {
-        if (!destDir.exists()) destDir.mkdirs();
-        String destCanon = destDir.getCanonicalPath() + File.separator;
-        byte[] buf = new byte[65536];
-        int count = 0;
-        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(raw, 65536))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                String name = entry.getName().replace('\\', '/');
-                while (name.startsWith("/")) name = name.substring(1);
-                String[] parts = name.split("/");
-                int rootIdx = -1;
-                for (int pi = 0; pi < parts.length; pi++) {
-                    String seg = parts[pi].toLowerCase(java.util.Locale.US);
-                    if (seg.equals("game.ini") || seg.equals("data") || seg.equals("graphics")
-                            || seg.equals("audio") || seg.equals("fonts") || seg.equals("text")
-                            || seg.equals("modscripts") || seg.equals("userdata") || seg.equals("system")
-                            || seg.equals("patches.json") || seg.equals("settings.json")) {
-                        rootIdx = pi;
-                        break;
-                    }
-                }
-                if (rootIdx > 0) {
-                    StringBuilder sb = new StringBuilder();
-                    for (int pi = rootIdx; pi < parts.length; pi++) {
-                        if (pi > rootIdx) sb.append('/');
-                        sb.append(parts[pi]);
-                    }
-                    if (entry.isDirectory()) sb.append('/');
-                    name = sb.toString();
-                } else if (rootIdx == -1 && parts.length > 1) {
-                    name = name.substring(name.indexOf('/') + 1);
-                }
-                if (name.isEmpty()) continue;
-                File out = new File(destDir, name);
-                if (!out.getCanonicalPath().startsWith(destCanon)) continue;
-                if (preserveUserData && out.exists()) {
-                    String lower = name.toLowerCase(java.util.Locale.US);
-                    if (lower.startsWith("userdata/") || lower.startsWith("modscripts/_mods/")
-                            || (lower.startsWith("save") && lower.endsWith(".rvdata2"))) {
-                        continue;
-                    }
-                }
-                if (entry.isDirectory()) {
-                    out.mkdirs();
-                } else {
-                    File parent = out.getParentFile();
-                    if (parent != null && !parent.exists()) parent.mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(out)) {
-                        int n;
-                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
-                    }
-                }
-                count++;
-                if (count % 150 == 0) {
-                    final int c = count;
-                    runOnUiThread(() -> {
-                        mStatusText.setText(tr("Распаковано файлов: ", "Files extracted: ") + c);
-                        mProgressBar.setIndeterminate(true);
-                    });
-                }
-            }
-        }
     }
 
     @Override
@@ -1913,10 +1840,14 @@ public class BsHubActivity extends Activity {
                             }
                         }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            tr("Ошибка экспорта: ", "Export failed: ") + e.getMessage(), Toast.LENGTH_LONG).show());
+                    return;
+                }
                 final int totalS = saved, totalP = previews;
                 runOnUiThread(() -> Toast.makeText(this,
-                        totalS > 0 ? tr("Экспортировано: " + totalS + " сейв., " + totalP + " превью", "Exported: " + totalS + " saves, " + totalP + " previews") : tr("Сохранения в UserData не найдены", "No saves found in UserData"),
+                        totalS + totalP > 0 ? tr("Экспортировано: " + totalS + " сейв., " + totalP + " превью", "Exported: " + totalS + " saves, " + totalP + " previews") : tr("Сохранения в UserData не найдены", "No saves found in UserData"),
                         Toast.LENGTH_LONG).show());
             }).start();
         } else if (req == REQ_IMPORT_SAVES) {
@@ -1939,6 +1870,8 @@ public class BsHubActivity extends Activity {
                     String msg;
                     if (sr.savesCount > 0 || sr.previewsCount > 0) {
                         msg = tr("Импортировано: " + sr.savesCount + " сейв., " + sr.previewsCount + " превью", "Imported: " + sr.savesCount + " saves, " + sr.previewsCount + " previews");
+                        if (sr.errorsCount > 0)
+                            msg += tr(". Ошибок: ", ". Errors: ") + sr.errorsCount + " (" + sr.lastError + ")";
                     } else if (sr.errorsCount > 0) {
                         msg = tr("Ошибка импорта: ", "Import error: ") + sr.lastError;
                     } else {

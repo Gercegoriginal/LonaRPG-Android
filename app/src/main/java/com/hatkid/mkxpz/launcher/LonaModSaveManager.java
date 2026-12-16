@@ -74,11 +74,10 @@ public final class LonaModSaveManager {
         return (name != null && !name.trim().isEmpty()) ? name.trim() : "archive.zip";
     }
 
-    private static File copyUriToTemp(Context ctx, Uri uri, String hintName) throws IOException {
+    private static File copyUriToTemp(Context ctx, Uri uri) throws IOException {
         File tmpDir = new File(ctx.getCacheDir(), "lona_tmp");
         if (!tmpDir.exists()) tmpDir.mkdirs();
-        String safe = hintName.replaceAll("[^a-zA-Z0-9._-]", "_");
-        File out = new File(tmpDir, System.currentTimeMillis() + "_" + safe);
+        File out = File.createTempFile("import-", ".tmp", tmpDir);
         ContentResolver cr = ctx.getContentResolver();
         try (InputStream in = cr.openInputStream(uri);
              FileOutputStream fos = new FileOutputStream(out)) {
@@ -86,18 +85,28 @@ public final class LonaModSaveManager {
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+        } catch (IOException | RuntimeException e) {
+            out.delete();
+            throw e;
         }
         return out;
     }
 
-    private static void copyFile(File src, File dst) throws IOException {
+    // Never truncate an existing save or mod before the replacement has been fully written.
+    static void copyFile(File src, File dst) throws IOException {
         File p = dst.getParentFile();
         if (p != null && !p.exists()) p.mkdirs();
-        try (FileInputStream in = new FileInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        File tmp = File.createTempFile(".import-", ".tmp", p);
+        try {
+            try (FileInputStream in = new FileInputStream(src);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            if (!tmp.renameTo(dst)) throw new IOException("Cannot replace " + dst.getName());
+        } finally {
+            tmp.delete();
         }
     }
 
@@ -237,9 +246,13 @@ public final class LonaModSaveManager {
     }
 
     public static ModMeta readModMeta(File modDir) {
+        return readModMeta(modDir, modDir.getName());
+    }
+
+    private static ModMeta readModMeta(File modDir, String fallback) {
         ModMeta m = new ModMeta();
-        m.name = modDir.getName();
-        m.id = modDir.getName();
+        m.name = fallback;
+        m.id = fallback;
         if (new File(modDir, "preview.png").isFile()) m.thumbnail = "preview.png";
         File info = new File(modDir, "_ModInfo.json");
         if (!info.isFile()) return m;
@@ -343,11 +356,22 @@ public final class LonaModSaveManager {
 
     public static ModInstallResult installModArchive(Context ctx, Uri uri, File modsDir) throws Exception {
         String fileName = getDisplayName(ctx, uri);
-        File tmpArchive = copyUriToTemp(ctx, uri, fileName);
-        File tmpExtract = new File(ctx.getCacheDir(), "lona_mod_ext_" + System.currentTimeMillis());
+        File tmpArchive = copyUriToTemp(ctx, uri);
+        try {
+            return installModFile(tmpArchive, fileName, modsDir);
+        } finally {
+            tmpArchive.delete();
+        }
+    }
+
+    static ModInstallResult installModFile(File tmpArchive, String fileName, File modsDir) throws Exception {
+        File tmpExtract = new File(tmpArchive.getParentFile(), tmpArchive.getName() + ".extracted");
+        if (!tmpExtract.mkdir()) throw new IOException("Cannot create extraction folder");
         try {
             extractArchive(tmpArchive, fileName, tmpExtract);
-            if (!modsDir.exists()) modsDir.mkdirs();
+            File[] files = tmpExtract.listFiles();
+            if (files == null || files.length == 0) throw new IOException("Empty mod archive");
+            if (!modsDir.isDirectory() && !modsDir.mkdirs()) throw new IOException("Cannot create mods folder");
 
             List<File> modRoots = new ArrayList<>();
             findModRoots(tmpExtract, modRoots, 0);
@@ -357,16 +381,15 @@ public final class LonaModSaveManager {
 
             if (!modRoots.isEmpty()) {
                 for (File root : modRoots) {
-                    ModMeta meta = readModMeta(root);
-                    String folderName = root.equals(tmpExtract)
-                            ? (!meta.id.isEmpty() ? meta.id : stripExt(fileName)) : root.getName();
+                    boolean flat = root.equals(tmpExtract);
+                    ModMeta meta = readModMeta(root, flat ? stripExt(fileName) : root.getName());
+                    String folderName = flat ? meta.id : root.getName();
                     folderName = folderName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
                     if (folderName.isEmpty()) folderName = stripExt(fileName);
 
                     File target = resolveCaseInsensitive(modsDir, folderName);
                     copyDirRecursive(root, target);
                     installedDirs.add(target);
-                setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
                     setModEnabledInIni(modsDir.getParentFile().getParentFile(), target.getName(), true);
                     res.installed.add(meta.name + (meta.version.isEmpty() ? "" : " v" + meta.version));
                 }
@@ -404,7 +427,6 @@ public final class LonaModSaveManager {
             }
             return res;
         } finally {
-            tmpArchive.delete();
             deleteRecursive(tmpExtract);
         }
     }
@@ -551,13 +573,15 @@ public final class LonaModSaveManager {
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(12000);
         conn.setRequestProperty("User-Agent", "LonaRPG-Android");
-        int code = conn.getResponseCode();
-        if (code != 200) throw new IOException("HTTP " + code);
         java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-        try (InputStream in = conn.getInputStream()) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        try {
+            int code = conn.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code);
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            }
         } finally {
             conn.disconnect();
         }
@@ -592,13 +616,13 @@ public final class LonaModSaveManager {
     public static ModInstallResult installModFromUrl(Context ctx, String urlStr, String fileName, File modsDir) throws Exception {
         File tmpDir = new File(ctx.getCacheDir(), "lona_dl");
         if (!tmpDir.exists()) tmpDir.mkdirs();
-        String safe = (fileName == null || fileName.isEmpty() ? "mod.zip" : fileName).replaceAll("[^a-zA-Z0-9._-]", "_");
-        File tmp = new File(tmpDir, System.currentTimeMillis() + "_" + safe);
+        if (fileName == null || fileName.isEmpty()) fileName = "mod.zip";
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
         conn.setInstanceFollowRedirects(true);
         conn.setConnectTimeout(12000);
         conn.setReadTimeout(30000);
         conn.setRequestProperty("User-Agent", "LonaRPG-Android");
+        File tmp = File.createTempFile("download-", ".tmp", tmpDir);
         try {
             int code = conn.getResponseCode();
             if (code != 200) throw new IOException("Ошибка загрузки HTTP " + code);
@@ -607,7 +631,7 @@ public final class LonaModSaveManager {
                 int n;
                 while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
             }
-            return installModArchive(ctx, Uri.fromFile(tmp), modsDir);
+            return installModFile(tmp, fileName, modsDir);
         } finally {
             conn.disconnect();
             tmp.delete();
@@ -660,7 +684,7 @@ public final class LonaModSaveManager {
             String low = name.toLowerCase(Locale.ROOT);
             File tmp = null, extDir = null;
             try {
-                tmp = copyUriToTemp(ctx, uri, name);
+                tmp = copyUriToTemp(ctx, uri);
                 if (low.endsWith(".rvdata2")) {
                     copyFile(tmp, new File(userDataDir, name));
                     res.savesCount++;
