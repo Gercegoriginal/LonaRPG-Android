@@ -191,7 +191,7 @@ module LonaXInput
 
     buttons = 0
     BUTTON_MAP.each do |sym, mask|
-      buttons |= mask if (Input::Controller.press?(sym) rescue false)
+      buttons |= mask if (Input::Controller.pressex?(sym) rescue false)
     end
 
     axes = (Input::Controller.raw_axes rescue nil) || [0, 0, 0, 0, 0, 0]
@@ -199,6 +199,10 @@ module LonaXInput
     ly = (-axes[1].to_i).clamp(-32768, 32767)
     rx = axes[2].to_i.clamp(-32768, 32767)
     ry = (-axes[3].to_i).clamp(-32768, 32767)
+    buttons |= 0x0001 if ly > 16384
+    buttons |= 0x0002 if ly < -16384
+    buttons |= 0x0004 if lx < -16384
+    buttons |= 0x0008 if lx > 16384
     trigs = (Input::Controller.axes_trigger rescue nil)
     if trigs.is_a?(Array) && trigs.size >= 2
       lt = (trigs[0].to_f.abs * 255).to_i.clamp(0, 255)
@@ -1248,15 +1252,40 @@ rescue Exception
   nil
 end
 
+module LonaChoiceListPrepend
+  def draw_item(index)
+    return if @initialized && index == self.index
+    super(index)
+  end
+
+  def draw_selected_item(*args)
+    clear_item(self.index) if respond_to?(:clear_item) && self.index && self.index >= 0
+    super(*args)
+  end
+end
+
+module LonaSceneMenuPrepend
+  def update_input(*args)
+    if defined?(Mouse) && Mouse.respond_to?(:enable?) && Mouse.enable?
+      if Input.repeat?(:UP) || Input.repeat?(:DOWN) || Input.dir4 > 0
+        Mouse.ForceIdle if Mouse.respond_to?(:ForceIdle)
+      end
+    end
+    super(*args)
+  end
+end
+
 module LonaSafeHooks
   @mod_patched = false
   @mm_patched = false
   @opt_patched = false
   @save_patched = false
   @qr_patched = false
+  @choice_patched = false
+  @menu_patched = false
 
   def self.all_done?
-    @mod_patched && @mm_patched && @opt_patched && @save_patched && @qr_patched
+    @mod_patched && @mm_patched && @opt_patched && @save_patched && @qr_patched && @choice_patched && @menu_patched
   end
 
   def self.safe_class?(obj)
@@ -1317,11 +1346,37 @@ module LonaSafeHooks
     nil
   end
 
+  def self.try_patch_choice_list
+    return if @choice_patched
+    return unless Object.const_defined?(:Window_ChoiceList)
+    cls = Object.const_get(:Window_ChoiceList)
+    return unless safe_class?(cls)
+    return unless cls.method_defined?(:draw_selected_item)
+    cls.prepend(LonaChoiceListPrepend) unless cls.ancestors.include?(LonaChoiceListPrepend)
+    @choice_patched = true
+  rescue StandardError, FrozenError
+    nil
+  end
+
+  def self.try_patch_menu
+    return if @menu_patched
+    return unless Object.const_defined?(:Scene_Menu)
+    cls = Object.const_get(:Scene_Menu)
+    return unless safe_class?(cls)
+    return unless cls.method_defined?(:update_input)
+    cls.prepend(LonaSceneMenuPrepend) unless cls.ancestors.include?(LonaSceneMenuPrepend)
+    @menu_patched = true
+  rescue StandardError, FrozenError
+    nil
+  end
+
   def self.tick
     try_patch_mod unless @mod_patched
     try_patch_mod_manager unless @mm_patched
     try_patch_options unless @opt_patched
     try_patch_saves unless @save_patched
+    try_patch_choice_list unless @choice_patched
+    try_patch_menu unless @menu_patched
   end
 end
 
