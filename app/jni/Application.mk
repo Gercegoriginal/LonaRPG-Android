@@ -3,7 +3,7 @@
 # All four Android ABIs are built. 32-bit ABIs target Android 4.4 (API 19),
 # 64-bit ABIs are automatically raised to API 21 by the NDK (first release
 # with 64-bit support).
-APP_ABI      := arm64-v8a
+APP_ABI      := x86_64
 APP_PLATFORM := android-19
 
 # Release optimizations (was "debug" before, which disabled all optimizations)

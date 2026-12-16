@@ -1,34 +1,9 @@
-name: Android Build & Release
-
+name: Android x86_64 emulator test
 on:
   push:
-    branches: [ main, master, 'android17-**' ]
-    tags: [ 'v*.*.*' ]
-  pull_request:
-  workflow_call:
-    inputs:
-      ref:
-        description: 'Branch or commit to build'
-        type: string
-        required: false
-        default: ''
-      release_tag:
-        type: string
-        required: false
-        default: ''
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release tag (e.g. v1.0.0). Leave empty to only build.'
-        required: false
-        default: ''
-
+    branches: [ android17-x86_64-test ]
 permissions:
-  contents: write
-  actions: write
-
-# Versions (NDK, SDK platform, build tools, libraries) come from deps.json
-# through "python3 tools/deps.py ci-env" at the start of every job.
+  contents: read
 
 jobs:
   # ------------------------------------------------------------------------
@@ -40,12 +15,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [ arm64-v8a ]
+        abi: [ x86_64 ]
 
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.sha }}
 
       - name: Load versions from deps.json
         run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"
@@ -99,7 +74,7 @@ jobs:
         run: make ABI=${{ matrix.abi }}
 
       - name: Check 16 KB ELF alignment (64-bit)
-        if: matrix.abi == 'arm64-v8a' || matrix.abi == 'x86_64'
+        if: matrix.abi == 'x86_64'
         working-directory: app/jni
         run: |
           readelf=llvm-readelf
@@ -127,13 +102,11 @@ jobs:
     name: Build APK
     needs: native
     runs-on: ubuntu-24.04
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
 
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.sha }}
 
       - name: Load versions from deps.json
         run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"
@@ -197,11 +170,11 @@ jobs:
       - name: Build native compressors (libpngquant.so & liboggreenc.so)
         run: |
           set -euo pipefail
-          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
-          OUT="$PWD/app/src/main/jniLibs/arm64-v8a"
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang"
+          OUT="$PWD/app/src/main/jniLibs/x86_64"
           SRC="$PWD/app/jni/compressors"
-          INC="$PWD/app/jni/build-arm64-v8a/include"
-          LIB="$PWD/app/jni/build-arm64-v8a/lib"
+          INC="$PWD/app/jni/build-x86_64/include"
+          LIB="$PWD/app/jni/build-x86_64/lib"
           mkdir -p "$OUT" /tmp/lc && cd /tmp/lc
           curl -fsSL https://github.com/ImageOptim/libimagequant/archive/refs/tags/2.18.0.tar.gz | tar -xz
           curl -fsSL https://raw.githubusercontent.com/lvandeve/lodepng/master/lodepng.h -o lodepng.h
@@ -216,14 +189,14 @@ jobs:
         run: |
           chmod +x gradlew
           yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
-          ./gradlew assembleRelease -PmkxpAbis=arm64-v8a --no-daemon --stacktrace
+          ./gradlew assembleRelease -PmkxpAbis=x86_64 --no-daemon --stacktrace
 
       - name: Check 16 KB alignment of packaged libraries
         run: |
           APK=$(ls app/build/outputs/apk/release/*universal*.apk | head -1)
           mkdir -p /tmp/apk && unzip -q -o "$APK" 'lib/*' -d /tmp/apk
           READELF=$(ls $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf)
-          for so in /tmp/apk/lib/arm64-v8a/*.so; do
+          for so in /tmp/apk/lib/x86_64/*.so; do
             align=$($READELF -lW "$so" | awk '/LOAD/ {print $NF; exit}')
             echo "$(basename $so): $align"
             [ "$align" = "0x4000" ] || [ "$align" = "0x10000" ] || { echo "::error::$so is not 16 KB aligned"; exit 1; }
@@ -244,59 +217,16 @@ jobs:
             echo "$(basename $abi): OK ($(ls $abi | tr '\n' ' '))"
           done
 
-      - name: Sign APKs with release key (optional)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      - name: Verify and upload emulator APK
         run: |
+          set -euo pipefail
+          test -s /tmp/apk/lib/x86_64/libmkxp-z.so
           mkdir -p dist
-          SIGNER=$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner
-          for apk in app/build/outputs/apk/release/*.apk; do
-            out="dist/$(basename "$apk")"
-            if [ -n "$KEYSTORE_BASE64" ]; then
-              echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
-              $SIGNER sign --ks release.keystore --ks-key-alias "$KEY_ALIAS" \
-                --ks-pass "pass:$STORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" --out "$out" "$apk"
-            else
-              cp "$apk" "$out"   # signed with the debug key by Gradle
-            fi
-          done
-          ls -la dist
-
-      - name: Upload APKs
-        uses: actions/upload-artifact@v4
+          cp app/build/outputs/apk/release/*-x86_64-release.apk dist/
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify dist/*.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: LonaRPG-android-apks
+          name: LonaRPG-x86_64-test
           path: dist/*.apk
-          retention-days: 2
-
-      - name: Resolve release tag
-        id: tag
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
-          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create GitHub Release
-        if: steps.tag.outputs.tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: "LonaRPG Android ${{ steps.tag.outputs.tag }}"
-          body: |
-            ## LonaRPG Android ${{ steps.tag.outputs.tag }}
-
-            Automated build from commit `${{ github.sha }}`.
-
-            * `*-arm64-v8a-*.apk`: 64-bit Android build
-
-            Android 5.0+ (64-bit). 16 KB page devices supported.
-          files: dist/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if-no-files-found: error
+          retention-days: 7
